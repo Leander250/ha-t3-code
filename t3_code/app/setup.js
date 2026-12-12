@@ -13,7 +13,7 @@ let sending = false;
 async function render() {
   const response = await fetch('status', { cache: 'no-store' });
   if (!response.ok) throw Error();
-  const { status, challenge, busy, error, running, versions } = await response.json();
+  const { status, challenge, busy, error, running, versions, haConfig } = await response.json();
   const linked = ['connected', 'connecting', 'provisioning'].includes(status);
   el('badge').textContent = !running ? 'Stopped' : busy ? 'Working…' :
     status === 'offline' ? 'Unlinked' : status[0].toUpperCase() + status.slice(1);
@@ -27,6 +27,11 @@ async function render() {
   if (challenge) el('signin').href = challenge.url;
   else el('signin').removeAttribute('href');
   el('error').textContent = error || '';
+  el('ha-config').textContent = haConfig === 'read-only'
+    ? 'Read-only access is on. T3, agents and SSH/SFTP users can read /ha/config, including any readable secrets.'
+    : haConfig === 'unavailable'
+      ? 'Access is blocked. Check that Home Assistant mounted /ha/config read-only and the coder account can read it.'
+      : 'Access is off. To allow read-only access, enable “Read Home Assistant configuration files” in the app configuration and restart the app.';
   el('versions').textContent = 'T3 Code ' + versions.t3 + '  ·  Codex ' + versions.codex;
 }
 

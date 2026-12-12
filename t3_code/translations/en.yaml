@@ -1,4 +1,7 @@
 configuration:
+  homeassistant_config_access:
+    name: Read Home Assistant configuration files
+    description: Allow T3, agents and SSH/SFTP users to read /ha/config, including any readable secrets. Files are mounted read-only. Restart the app after changing this setting.
   ssh_authorized_keys:
     name: SSH public keys
     description: Add one OpenSSH public key per entry to enable SSH and SFTP for coder. Empty disables the server. Never enter private keys.

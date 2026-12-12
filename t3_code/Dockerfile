@@ -14,5 +14,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=downloads /opt/seed /opt/seed
 COPY --from=downloads /usr/local/bin/cloudflared /usr/local/bin/
 COPY app /opt/app
-RUN install -m 0644 /opt/app/profile.sh /etc/profile.d/ha-t3.sh
+RUN install -m 0644 /opt/app/profile.sh /etc/profile.d/ha-t3.sh \
+    && install -d -m 0700 -g coder /ha
 ENTRYPOINT ["/usr/bin/tini", "--", "/bin/sh", "/opt/app/start.sh"]

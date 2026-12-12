@@ -110,7 +110,8 @@ const server = http.createServer((req, res) => {
       return [tool, link.split('/').at(tool === 't3' ? -2 : -3)];
     }));
     return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
-      status, versions, running: Boolean(worker), busy, challenge, error
+      status, versions, running: Boolean(worker), busy, challenge, error,
+      haConfig: process.env.HA_CONFIG_ACCESS ?? 'off'
     }));
   }
   if (req.method === 'POST' && ['/link', '/unlink'].includes(req.url)) {
