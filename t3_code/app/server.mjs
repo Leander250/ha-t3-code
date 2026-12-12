@@ -15,6 +15,7 @@ const cli = home + '/.local/bin/t3';
 const args = ['connect'];
 const assets = new Map([
   ['/', ['text/html', 'index.html']],
+  ['/mark.svg', ['image/svg+xml', 'mark.svg']],
   ['/setup.js', ['text/javascript', 'setup.js']],
   ['/style.css', ['text/css', 'style.css']]
 ]);
