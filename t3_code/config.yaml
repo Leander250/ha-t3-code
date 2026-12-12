@@ -1,0 +1,17 @@
+name: T3 Code
+version: "0.1.0"
+slug: t3_code
+description: Run a private coding environment with T3 Connect and Codex
+url: https://github.com/Leander250/ha-t3-code
+arch:
+  - amd64
+image: ghcr.io/leander250/ha-t3-code
+startup: application
+boot: auto
+init: false
+ingress: true
+ingress_port: 8099
+panel_admin: true
+panel_icon: mdi:console
+options: {}
+schema: {}
