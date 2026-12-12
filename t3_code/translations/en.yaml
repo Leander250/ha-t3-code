@@ -1,0 +1,6 @@
+configuration:
+  ssh_authorized_keys:
+    name: SSH public keys
+    description: Add one OpenSSH public key per entry to enable SSH and SFTP for coder. Empty disables the server. Never enter private keys.
+network:
+  2222/tcp: SSH and SFTP for the coding workspace

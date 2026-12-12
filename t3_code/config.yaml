@@ -1,5 +1,5 @@
 name: T3 Code
-version: "0.1.1"
+version: "0.2.0"
 slug: t3_code
 description: Run a private coding environment with T3 Connect and Codex
 url: https://github.com/Leander250/ha-t3-code
@@ -13,5 +13,12 @@ ingress: true
 ingress_port: 8099
 panel_admin: true
 panel_icon: mdi:console
-options: {}
-schema: {}
+ports:
+  2222/tcp: 2222
+ports_description:
+  2222/tcp: Optional SSH and SFTP for the coding workspace
+options:
+  ssh_authorized_keys: []
+schema:
+  ssh_authorized_keys:
+    - str

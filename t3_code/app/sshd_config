@@ -1,0 +1,23 @@
+Port 2222
+HostKey /data/ssh/ssh_host_ed25519_key
+PidFile /run/sshd.pid
+AllowUsers coder
+PermitRootLogin no
+AuthenticationMethods publickey
+PubkeyAuthentication yes
+AuthorizedKeysFile /run/ha-t3/authorized_keys
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+UsePAM no
+PermitUserEnvironment no
+PermitUserRC no
+AllowAgentForwarding no
+X11Forwarding no
+AllowStreamLocalForwarding no
+AllowTcpForwarding local
+PermitOpen 127.0.0.1:* localhost:* [::1]:*
+GatewayPorts no
+LoginGraceTime 30
+MaxAuthTries 4
+Subsystem sftp internal-sftp
+SetEnv PATH=/data/home/.local/bin:/usr/local/bin:/usr/bin:/bin T3CODE_HOME=/data/home/.t3 LANG=C.UTF-8
