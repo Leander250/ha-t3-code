@@ -1,0 +1,15 @@
+FROM node:24-trixie-slim AS downloads
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl
+COPY fetch.sh /fetch.sh
+RUN sh /fetch.sh
+
+FROM node:24-trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    bash build-essential ca-certificates curl gh git jq openssh-client \
+    python3 python3-pip python3-venv ripgrep tini unzip util-linux \
+    && rm -rf /var/lib/apt/lists/* \
+    && usermod -l coder -d /data/home -s /bin/bash node && groupmod -n coder node
+COPY --from=downloads /opt/seed /opt/seed
+COPY --from=downloads /usr/local/bin/cloudflared /usr/local/bin/
+COPY app /opt/app
+ENTRYPOINT ["/usr/bin/tini", "--", "/bin/sh", "/opt/app/start.sh"]
