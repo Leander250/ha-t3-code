@@ -61,6 +61,26 @@ options '{}'
 boot -v "$config:/ha/config:ro"
 status off
 blocked
+# Exercise real cli checks, cgroup samples and the public subset of SSH state.
+docker exec -i "$supervisor" bash -se <<'EOF'
+set -euo pipefail
+base=http://172.30.32.3:8099
+for asset in / /style.css /setup.js /mark.svg; do curl -fsS "$base$asset" >/dev/null; done
+fingerprint=$(ssh-keygen -lf /data/ssh/ssh_host_ed25519_key.pub | awk '{print $2}')
+for i in {1..20}; do
+  curl -fsS "$base/status" >/tmp/status
+  if jq -e --arg fp "$fingerprint" '
+    .ssh == {state:"running",keys:1,fingerprint:$fp} and
+    .accounts == {codex:"signed-out",github:"signed-out"} and
+    .resources.memory > 0 and .resources.available > 0 and
+    (.resources.cpu | type == "number") and (.resources.workspace | type == "number") and
+    .status == "offline" and .checkedAt > 0 and .attempts == 0
+  ' /tmp/status >/dev/null; then exit 0; fi
+  sleep 1
+done
+jq '{ssh:.ssh.state,accounts,resources,status}' /tmp/status
+exit 1
+EOF
 docker exec "$supervisor" sh -ec 'printf "[172.30.32.3]:2222 %s\n" "$(cat /data/ssh/ssh_host_ed25519_key.pub)" >/known'
 remote 'test ! -r /ha/config/configuration.yaml'
 
