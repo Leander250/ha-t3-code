@@ -1,5 +1,6 @@
 import { supervise } from './launcher.mjs';
 import { resources } from './resources.mjs';
+import { accounts } from './accounts.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
@@ -110,7 +111,8 @@ const server = http.createServer((req, res) => {
     }));
     return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
       status, detail, checkedAt, versions, ...launcher.status(), busy, challenge, error,
-      resources: resources(), ssh: sshStatus(), haConfig: process.env.HA_CONFIG_ACCESS ?? 'off'
+      accounts: accounts(), resources: resources(),
+      ssh: sshStatus(), haConfig: process.env.HA_CONFIG_ACCESS ?? 'off'
     }));
   }
   if (req.method === 'POST' && ['/link', '/unlink'].includes(req.url)) {
