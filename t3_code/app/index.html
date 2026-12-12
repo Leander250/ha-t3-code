@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>T3 Code · Home Assistant</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="setup.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
+      <rect width="44" height="44" rx="12" fill="currentColor"/>
+      <path d="m11 14 8 8-8 8m12 0h10" stroke="white" stroke-width="3" fill="none"/>
+    </svg>
+    <h1>T3 Code</h1>
+    <span id="badge">Starting</span>
+  </header>
+  <section>
+    <h2>T3 Connect</h2>
+    <p id="message" aria-live="polite">Checking the environment…</p>
+    <div id="approval" hidden>
+      <code id="code"></code>
+      <p>Only approve if you requested this link and the codes match. This gives your T3 account control of the workspace.</p>
+      <a id="signin" target="_blank" rel="noopener noreferrer">Open T3 Connect ↗</a>
+    </div>
+    <button id="link" hidden>Link T3 account</button>
+    <button id="unlink" hidden>Unlink and sign out</button>
+    <p role="alert" id="error"></p>
+  </section>
+  <section>
+    <h2>First project</h2>
+    <p>In T3 Code, sign in with the same account. Select this environment and open <code>/data/home/projects</code>. Run these commands in its terminal.</p>
+    <pre>codex login --device-auth
+gh auth login --web --git-protocol https
+gh auth setup-git</pre>
+    <p>Use T3 Code on your desktop to update the server and Codex. Your projects and sign-ins stay in the app’s private storage.</p>
+  </section>
+  <footer id="versions"></footer>
+</main>
+</body>
+</html>
