@@ -22,6 +22,7 @@ jobs:
             --label org.opencontainers.image.source=https://github.com/Leander250/ha-t3-code \
             --label org.opencontainers.image.revision="$GITHUB_SHA" t3_code
       - run: bash tests/smoke.sh
+      - run: bash tests/ssh.sh
       - name: Publish tested release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
