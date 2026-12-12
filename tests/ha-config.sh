@@ -1,0 +1,105 @@
+#!/bin/bash
+set -euo pipefail
+image=${1:-ha-t3-dev}
+data=$(docker volume create)
+config=$(docker volume create)
+network= supervisor= id=
+cleanup() {
+  if [ -n "$id" ]; then docker rm -fv "$id" >/dev/null; fi
+  if [ -n "$supervisor" ]; then docker rm -f "$supervisor" >/dev/null; fi
+  if [ -n "$network" ]; then docker network rm "$network" >/dev/null; fi
+  docker volume rm "$data" "$config" >/dev/null
+}
+trap cleanup EXIT
+
+# Simulate ingress from the Supervisor address without publishing a port.
+network=$(docker network create --internal --subnet=172.30.32.0/29 "ha-t3-test-$$")
+supervisor=$(docker run -d --network "$network" --ip 172.30.32.2 \
+  -v "$data:/data" -v "$config:/fixture" --entrypoint sleep "$image" infinity)
+docker exec "$supervisor" sh -ec '
+  mkdir /fixture/nested
+  echo example > /fixture/configuration.yaml
+  git init -q /fixture
+  git -C /fixture add configuration.yaml
+  git -C /fixture -c user.name=test -c user.email=test@example.invalid commit -qm fixture
+  echo private > /fixture/private
+  chmod 600 /fixture/private
+  # Writes must fail even where ordinary file permissions allow them.
+  chmod 777 /fixture
+  chmod 666 /fixture/configuration.yaml
+  ssh-keygen -q -t ed25519 -N "" -f /client
+'
+options() {
+  docker exec "$supervisor" sh -ec '
+    jq -n --arg key "$(cat /client.pub)" --argjson opts "$1" \
+      "\$opts + {ssh_authorized_keys:[\$key]}" >/data/options.json
+  ' sh "$1"
+}
+status() {
+  docker exec "$supervisor" bash -ec '
+    set -o pipefail
+    curl -fs --retry 30 --retry-connrefused --retry-delay 1 http://172.30.32.3:8099/status |
+      jq -e --arg state "$1" ".haConfig == \$state and .running" >/dev/null
+  ' bash "$1" || { docker logs "$id"; exit 1; }
+  echo "Setup reports $1"
+}
+boot() {
+  if [ -n "$id" ]; then docker rm -fv "$id" >/dev/null; fi
+  id=$(docker run -d --network "$network" --ip 172.30.32.3 -v "$data:/data" "$@" "$image")
+}
+coder() { docker exec -u coder "$id" sh -ec "$1"; }
+remote() {
+  docker exec "$supervisor" ssh -n -o BatchMode=yes -o StrictHostKeyChecking=yes \
+    -o UserKnownHostsFile=/known -i /client -p 2222 coder@172.30.32.3 "$1"
+}
+blocked() {
+  coder 'test ! -x /ha && test ! -r /ha/config/configuration.yaml && test ! -w /data/options.json'
+}
+
+# Existing app options have no switch. Start locked and verify SSH too.
+options '{}'
+boot -v "$config:/ha/config:ro"
+status off
+blocked
+docker exec "$supervisor" sh -ec 'printf "[172.30.32.3]:2222 %s\n" "$(cat /data/ssh/ssh_host_ed25519_key.pub)" >/known'
+remote 'test ! -r /ha/config/configuration.yaml'
+
+options '{"homeassistant_config_access":true}'
+docker restart "$id" >/dev/null
+status read-only
+coder '
+  cd /ha/config
+  test "$(cat configuration.yaml)" = example
+  test ! -r private
+  ln -s /ha/config/configuration.yaml /data/home/shortcut
+  if touch new 2>/dev/null || rm configuration.yaml 2>/dev/null; then exit 1; fi
+'
+remote '
+  curl -fs --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:3773/ >/dev/null &&
+  t3 project add /ha/config &&
+  git -c safe.directory=/ha/config -C /ha/config --no-optional-locks status --short
+'
+remote 'test "$(cat /data/home/shortcut)" = example && test ! -w /ha/config/configuration.yaml'
+if docker exec "$id" touch /ha/config/new 2>/dev/null; then exit 1; fi
+
+for value in false '"true"'; do
+  options "{\"homeassistant_config_access\":$value}"
+  docker restart "$id" >/dev/null
+  status off
+  blocked
+  remote 'test ! -r /data/home/shortcut'
+done
+
+# An explicit opt-in still requires a genuine read-only mount throughout.
+options '{"homeassistant_config_access":true}'
+boot
+status unavailable
+blocked
+boot -v "$config:/ha/config:rw"
+status unavailable
+blocked
+boot -v "$config:/ha/config:ro" --tmpfs /ha/config/nested
+status unavailable
+blocked
+docker exec "$supervisor" sh -ec 'test "$(cat /fixture/configuration.yaml)" = example && test ! -e /fixture/new'
+echo "Home Assistant configuration access checks passed."
