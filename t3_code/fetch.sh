@@ -18,7 +18,7 @@ fetch "https://github.com/openai/codex/releases/download/rust-v$codex/codex-pack
 tar xzf /tmp/download -C /opt/seed/codex
 printf '{"version":"%s","target":"%s","sha256":"%s"}\n' "$codex" "$target" "$digest" > /opt/seed/codex/.install-complete.json
 /opt/seed/codex/bin/codex --version | grep -F "$codex"
-fetch "https://github.com/cloudflare/cloudflared/releases/download/2026.10.4/cloudflared-linux-amd64" \
-    ae5e8add7884b0531d66bbca4570d1de491ff6da51e4ebe7eb160cdf241d9e42
+fetch "https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-linux-amd64" \
+    55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef
 install -m755 /tmp/download /usr/local/bin/cloudflared
 cloudflared --version
