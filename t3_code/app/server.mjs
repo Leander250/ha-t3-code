@@ -1,3 +1,4 @@
+import { supervise } from './launcher.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
@@ -15,7 +16,7 @@ const assets = new Map([
   ['/setup.js', ['text/javascript', 'setup.js']],
   ['/style.css', ['text/css', 'style.css']]
 ]);
-let worker, login, busy, challenge, error, stopping;
+let login, busy, challenge, error, stopping;
 let status = 'starting';
 let reading;
 
@@ -32,30 +33,7 @@ async function refresh() {
   return reading;
 }
 
-function start() {
-  if (stopping) return;
-  // T3's service manager handles child IPC, update handoff and crash recovery.
-  // Never forward CLI output, which may contain pairing or login credentials.
-  const child = spawn(cli, ['__service-launcher'], { stdio: 'ignore' });
-  worker = child;
-  child.on('error', () => console.error('Cannot execute T3 launcher.'));
-  child.once('close', () => {
-    if (worker === child && !stopping) {
-      worker = null;
-      console.error('T3 launcher stopped. Check storage and restart the app.');
-    }
-  });
-}
-
-async function stop() {
-  const child = worker;
-  worker = null;
-  if (!child) return;
-  const closed = once(child, 'close');
-  child.kill('SIGTERM');
-  await closed;
-}
-
+const launcher = supervise(() => spawn(cli, ['__service-launcher'], { stdio: 'ignore' }));
 async function change(action) {
   busy = action;
   error = challenge = null;
@@ -77,8 +55,8 @@ async function change(action) {
       if (code !== 0) throw Error();
       await refresh();
       if (!['provisioning', 'connecting', 'connected'].includes(status)) throw Error();
-      await stop();
-      start();
+      await launcher.stop();
+      if (!stopping) launcher.start();
     } else {
       await promisify(execFile)(cli, [...args, 'logout'], { timeout: 45000 });
       await refresh();
@@ -110,7 +88,7 @@ const server = http.createServer((req, res) => {
       return [tool, link.split('/').at(tool === 't3' ? -2 : -3)];
     }));
     return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
-      status, versions, running: Boolean(worker), busy, challenge, error,
+      status, versions, ...launcher.status(), busy, challenge, error,
       haConfig: process.env.HA_CONFIG_ACCESS ?? 'off'
     }));
   }
@@ -127,11 +105,11 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     stopping = true;
     server.close();
     login?.kill();
-    await stop();
+    await launcher.stop();
     process.exit(0);
   });
 }
-start();
+if (!stopping) launcher.start();
 server.listen(8099, '0.0.0.0', () => console.log('Setup ready through Home Assistant ingress.'));
 setTimeout(refresh, 3000);
 setInterval(() => { if (!busy) void refresh(); }, 30000);
