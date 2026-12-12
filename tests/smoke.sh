@@ -19,7 +19,12 @@ ready() {
 }
 ready
 inside t3 --version
-inside codex --version
+inside sh -ec '
+  test "$(ls /opt/seed)" = t3
+  for cli in codex claude agy; do
+    if command -v "$cli"; then exit 1; fi
+  done
+'
 inside t3 connect status --json | docker exec -i "$id" jq -e '.desired == false and .relayClient.status == "available"'
 test "$(inside curl -so /dev/null -w '%{http_code}' http://127.0.0.1:8099/)" = 403
 inside sh -ec '

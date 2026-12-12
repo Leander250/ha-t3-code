@@ -28,9 +28,8 @@ export function prepare(home, seed = '/opt/seed') {
   const root = home + '/.t3';
   const runtime = root + '/runtime';
   const versions = runtime + '/versions';
-  const tools = root + '/tools/codex';
   const bin = home + '/.local/bin';
-  for (const dir of [versions, tools, bin, home + '/projects']) {
+  for (const dir of [versions, bin, home + '/projects']) {
     fs.mkdirSync(dir, { recursive: true });
   }
   const statePath = runtime + '/service-state.json';
@@ -40,24 +39,13 @@ export function prepare(home, seed = '/opt/seed') {
     install(seed + '/t3', versions + '/' + t3);
     if (state.activeVersion) replace(statePath, { protocol: state.protocol, activeVersion: t3 });
   }
-  const active = tools + '/active.json';
-  const { version } = read(seed + '/codex/.install-complete.json');
-  if (newer(version, read(active).version)) {
-    install(seed + '/codex', tools + '/' + version);
-    replace(active, { version });
-  }
-  const binaries = () => ({
-    t3: versions + '/' + (read(statePath).activeVersion || t3) + '/t3',
-    codex: tools + '/' + read(active).version + '/bin/codex'
-  });
+  const link = bin + '/t3';
   function sync() {
-    for (const [name, target] of Object.entries(binaries())) {
-      const link = bin + '/' + name;
-      if (fs.existsSync(link) && fs.realpathSync(link) === target) continue;
-      fs.rmSync(link + '.new', { force: true });
-      fs.symlinkSync(target, link + '.new');
-      fs.renameSync(link + '.new', link);
-    }
+    const target = versions + '/' + (read(statePath).activeVersion || t3) + '/t3';
+    if (fs.existsSync(link) && fs.realpathSync(link) === target) return;
+    fs.rmSync(link + '.new', { force: true });
+    fs.symlinkSync(target, link + '.new');
+    fs.renameSync(link + '.new', link);
   }
   sync();
   return sync;

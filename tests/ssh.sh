@@ -31,6 +31,7 @@ docker exec -u coder "$id" sh -ec '
   echo persistent > example/probe
 '
 identity=$(docker exec "$id" cat /data/home/.t3/userdata/environment-id)
+codex=$(docker exec "$id" sh -ec 'if test -x /data/home/.local/bin/codex; then /data/home/.local/bin/codex --version; fi')
 docker stop "$id" >/dev/null
 docker rm "$id" >/dev/null
 id=
@@ -43,7 +44,7 @@ opts=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/tmp/k
 remote() { ssh -n "${opts[@]}" -p 2222 coder@127.0.0.1 "$@"; }
 test "$(remote id -u)" = 1000
 remote 'test "$HOME" = /data/home && test -z "$SUPERVISOR_TOKEN" && test ! -w /data && test ! -w /run/ha-t3/authorized_keys && test ! -r /data/ssh/ssh_host_ed25519_key'
-remote 'command -v t3 && command -v codex && t3 --version && codex --version'
+remote 'command -v t3 && t3 --version'
 remote 'bash -lc "command -v t3 && t3 --version"'
 test "$(remote cat projects/example/probe)" = persistent
 echo 'ls projects/example/probe' | sftp -b - "${opts[@]}" -P 2222 coder@127.0.0.1
@@ -55,6 +56,10 @@ curl -fsS --retry 3 --retry-connrefused http://127.0.0.1:23773/ >/dev/null
 touch /tmp/ssh-checks-complete
 EOF
 docker exec "$id" test -f /tmp/ssh-checks-complete
+if [ -n "$codex" ]; then
+  test "$codex" = "$(docker exec -u coder "$id" /data/home/.local/bin/codex --version)"
+  echo "Upgrade preserved $codex"
+fi
 test "$identity" = "$(docker exec "$id" cat /data/home/.t3/userdata/environment-id)"
 host=$(docker exec "$id" cat /data/ssh/ssh_host_ed25519_key.pub)
 docker restart "$id" >/dev/null
