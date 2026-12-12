@@ -1,0 +1,41 @@
+#!/bin/bash
+set -euo pipefail
+image=${1:-ha-t3-dev}
+id=$(docker run -d -e SUPERVISOR_TOKEN=must-not-be-inherited "$image")
+trap 'docker rm -f "$id" >/dev/null' EXIT
+inside() {
+  docker exec -u coder -e HOME=/data/home -e T3CODE_HOME=/data/home/.t3 \
+    -e PATH=/data/home/.local/bin:/usr/local/bin:/usr/bin:/bin "$id" "$@"
+}
+ready() {
+  for i in {1..60}; do
+    if inside curl -fsS http://127.0.0.1:3773/ >/dev/null 2>&1; then
+      inside jq -e '.serviceManaged == true and .host == "127.0.0.1"' /data/home/.t3/userdata/server-runtime.json && return
+    fi
+    sleep 1
+  done
+  docker logs "$id"
+  exit 1
+}
+ready
+inside t3 --version
+inside codex --version
+inside t3 connect status --json | jq -e '.desired == false and .relayClient.status == "available"'
+test "$(inside curl -so /dev/null -w '%{http_code}' http://127.0.0.1:8099/)" = 403
+inside sh -ec '
+  pid=$(jq -r .pid ~/.t3/userdata/server-runtime.json)
+  test "$(stat -c %u /proc/$pid)" = "$(id -u)"
+  ! grep -qa SUPERVISOR_TOKEN /proc/$pid/environ
+  test ! -e /config && test ! -e /var/run/docker.sock
+  cd ~/projects
+  mkdir smoke
+  git init -q smoke
+  echo persistent > smoke/probe
+  t3 project add "$PWD/smoke"
+'
+identity=$(inside cat /data/home/.t3/userdata/environment-id)
+docker restart "$id"
+ready
+test "$identity" = "$(inside cat /data/home/.t3/userdata/environment-id)"
+test persistent = "$(inside cat /data/home/projects/smoke/probe)"
+if docker logs "$id" 2>&1 | grep -Eq 'token=|t3code://|Code: '; then exit 1; fi
