@@ -28,6 +28,14 @@ gh repo clone OWNER/REPOSITORY
 
 Add the cloned folder as its own project on the new machine. Start a small thread there, close the desktop, then reconnect and check its result. Existing Windows threads keep running on Windows unless you move them. Check for pending approvals before leaving the machine unattended.
 
+## Before leaving a job unattended
+
+Try a small edit and test run with your chosen permissions first. On Home Assistant OS, the nested Codex shell sandbox can fail before the command starts with `bwrap: Failed to make / slave: Permission denied`.
+
+In a live test with T3 Code 0.1.16 and Codex 0.177.3, the same command worked in Auto mode after Codex requested approval to run outside its inner sandbox. The command still ran as the app’s non-root user with HA Protection mode enabled. It could access that user’s other files, including credentials. Review the requested command and approve only work you trust.
+
+A retry can need your input or be declined. Even in Auto mode, a job can wait overnight for a decision. Keep Protection mode on. If a project requires nested sandbox isolation, use a host that supports it.
+
 ## Updates and storage
 
 Use the desktop [Update controls](https://t3.codes/docs/updating) for the remote server and Codex provider. The app uses T3’s managed launcher and provider installation directories. It does not install systemd services. The setup page reports installed versions and may take 30 seconds to refresh.

@@ -14,7 +14,7 @@ Install **T3 Code**, keep Protection mode enabled, start the app and choose **Op
 
 The app uses Home Assistant ingress only for account setup. T3 listens on loopback inside the container. T3 Connect makes the environment accessible to signed-in clients through an outbound managed tunnel. The app publishes no LAN port and requests no HA API, host network, Docker socket or HA configuration mount.
 
-Use trusted projects and accounts. Agents can read workspace credentials and access network services. Builds share CPU, memory and storage with Home Assistant. For unattended work, choose thread permissions carefully and start with a small project.
+Use trusted projects and accounts. Agents can read workspace credentials and access network services. Builds share CPU, memory and storage with Home Assistant. For unattended work, check the [Codex sandbox limitation](t3_code/DOCS.md#before-leaving-a-job-unattended) and test your permission settings first.
 
 ## Development
 
