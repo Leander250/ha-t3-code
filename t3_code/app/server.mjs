@@ -115,14 +115,11 @@ const server = http.createServer((req, res) => {
       .end(fs.readFileSync(new URL(file, import.meta.url)));
   }
   if (req.method === 'GET' && req.url === '/status') {
-    const versions = Object.fromEntries(['t3', 'codex'].map(tool => {
-      try {
-        const link = fs.readlinkSync(home + '/.local/bin/' + tool);
-        const version = link.split('/').at(tool === 't3' ? -2 : -3);
-        if (/^\d+\.\d+\.\d+[\w.+-]*$/.test(version)) return [tool, version];
-      } catch { /* Runtime replacement in progress. */ }
-      return [tool, 'unknown'];
-    }));
+    const versions = { t3: 'unknown' };
+    try {
+      const version = fs.readlinkSync(cli).split('/').at(-2);
+      if (/^\d+\.\d+\.\d+[\w.+-]*$/.test(version)) versions.t3 = version;
+    } catch { /* Runtime replacement in progress. */ }
     return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
       status, detail, checkedAt, versions, ...launcher.status(), busy, challenge, error,
       accounts: accounts(), resources: resources(),

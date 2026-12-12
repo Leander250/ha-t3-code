@@ -10,8 +10,7 @@ const messages = {
 };
 
 const labels = { 'signed-in': 'Signed in', 'signed-out': 'Signed out', checking: 'Checking…' };
-let sending = false, setupTouched = false;
-el('setup').querySelector('summary').onclick = () => { setupTouched = true; };
+let sending = false;
 
 function bytes(n) {
   if (!Number.isFinite(n)) return '—';
@@ -22,11 +21,8 @@ function bytes(n) {
 function dashboard({ resources, accounts, ssh, checkedAt, status }) {
   el('cpu').textContent = Number.isFinite(resources.cpu) ? resources.cpu + '%' : '—';
   for (const id of ['memory', 'available', 'workspace']) el(id).textContent = bytes(resources[id]);
-  for (const id of ['codex', 'github']) {
-    el(id).textContent = labels[accounts[id]] ?? 'Unverified';
-    el(id).dataset.ok = accounts[id] === 'signed-in';
-  }
-  if (!setupTouched && status === 'connected' && accounts.codex === 'signed-in') el('setup').open = false;
+  el('github').textContent = labels[accounts.github] ?? 'Unverified';
+  el('github').dataset.ok = accounts.github === 'signed-in';
   el('checked').textContent = checkedAt ? 'Last checked ' + new Date(checkedAt).toLocaleTimeString() : '';
   const active = ssh.state === 'running';
   el('ssh-state').textContent = { running: 'Running', disabled: 'Off', stopped: 'Stopped', failed: 'Failed' }[ssh.state];
@@ -98,7 +94,7 @@ async function render() {
     : haConfig === 'unavailable'
       ? 'Access is blocked. Check that Home Assistant mounted /ha/config read-only and the coder account can read it.'
       : 'Access is off. To allow read-only access, enable “Read Home Assistant configuration files” in the app configuration and restart the app.';
-  el('versions').textContent = 'T3 Code ' + versions.t3 + '  ·  Codex ' + versions.codex;
+  el('versions').textContent = 'T3 Code ' + versions.t3;
 }
 
 function failed() {

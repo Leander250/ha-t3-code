@@ -65,13 +65,19 @@ blocked
 docker exec -i "$supervisor" bash -se <<'EOF'
 set -euo pipefail
 base=http://172.30.32.3:8099
-for asset in / /style.css /setup.js /mark.svg; do curl -fsS "$base$asset" >/dev/null; done
+for asset in /style.css /setup.js /mark.svg; do curl -fsS "$base$asset" >/dev/null; done
+curl -fsS "$base/" >/tmp/dashboard
+for provider in codex claude antigravity; do
+  grep -Fq "https://t3.codes/docs/providers-$provider\"" /tmp/dashboard
+done
+if grep -Fq 'codex login' /tmp/dashboard; then exit 1; fi
 fingerprint=$(ssh-keygen -lf /data/ssh/ssh_host_ed25519_key.pub | awk '{print $2}')
 for i in {1..20}; do
   curl -fsS "$base/status" >/tmp/status
   if jq -e --arg fp "$fingerprint" '
     .ssh == {state:"running",keys:1,fingerprint:$fp} and
-    .accounts == {codex:"signed-out",github:"signed-out"} and
+    .accounts == {github:"signed-out"} and
+    (.versions | keys == ["t3"]) and (.versions.t3 | test("^[0-9]")) and
     .resources.memory > 0 and .resources.available > 0 and
     (.resources.cpu | type == "number") and (.resources.workspace | type == "number") and
     .status == "offline" and .checkedAt > 0 and .attempts == 0

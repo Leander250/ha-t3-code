@@ -39,14 +39,26 @@
       <button id="unlink" class="secondary" hidden>Unlink and sign out</button>
     </section>
     <section>
-      <h2>Accounts</h2>
+      <h2>AI providers</h2>
+      <p>In T3 Code, open <strong>Settings → Providers</strong> and select your Home Assistant environment. Choose a provider to install it and sign in.</p>
       <dl class="rows">
-        <div><dt>Codex</dt><dd id="codex">Checking…</dd></div>
-        <div><dt>GitHub.com</dt><dd id="github">Checking…</dd></div>
+        <div><dt>Codex</dt><dd><a href="https://t3.codes/docs/providers-codex" target="_blank" rel="noopener" aria-label="Codex setup guide">Setup guide ↗</a></dd></div>
+        <div><dt>Claude Code</dt><dd><a href="https://t3.codes/docs/providers-claude" target="_blank" rel="noopener" aria-label="Claude Code setup guide">Setup guide ↗</a></dd></div>
+        <div><dt>Google Antigravity</dt><dd><a href="https://t3.codes/docs/providers-antigravity" target="_blank" rel="noopener" aria-label="Google Antigravity setup guide">Setup guide ↗</a></dd></div>
       </dl>
-      <small>Sign in from the T3 terminal. Checks can take up to a minute to refresh.</small>
+      <small>Check sign-ins, update providers or add other agents in T3 Code.</small>
     </section>
   </div>
+  <section>
+    <h2>First project</h2>
+    <p>After linking your account, select this environment in T3 Code and set up a provider. Open <code>/data/home/projects</code> and clone a repository in its terminal. Add the cloned folder as a project.</p>
+    <details>
+      <summary>GitHub.com <span id="github">Checking…</span></summary>
+      <p>Sign-in is optional for public projects. Run these commands in the remote terminal. Login status refreshes once a minute.</p>
+      <div class="snippet"><pre id="gh-login">gh auth login --web --git-protocol https</pre><button data-copy="gh-login" aria-label="Copy GitHub login command">Copy</button></div>
+      <div class="snippet"><pre id="gh-git">gh auth setup-git</pre><button data-copy="gh-git" aria-label="Copy Git setup command">Copy</button></div>
+    </details>
+  </section>
   <section>
     <h2>SSH &amp; SFTP <span id="ssh-state"></span></h2>
     <p id="ssh-info"></p>
@@ -69,15 +81,6 @@
     <h2>Home Assistant files</h2>
     <p id="ha-config"></p>
   </section>
-  <details id="setup" open>
-    <summary>First project &amp; terminal commands</summary>
-    <p>In T3 Code, sign in with the same account. Select this environment, open <code>/data/home/projects</code> and run these commands in its terminal.</p>
-    <div class="snippet"><pre id="codex-login">codex login --device-auth</pre><button data-copy="codex-login" aria-label="Copy Codex login command">Copy</button></div>
-    <p>GitHub sign-in is optional for public projects.</p>
-    <div class="snippet"><pre id="gh-login">gh auth login --web --git-protocol https</pre><button data-copy="gh-login" aria-label="Copy GitHub login command">Copy</button></div>
-    <div class="snippet"><pre id="gh-git">gh auth setup-git</pre><button data-copy="gh-git" aria-label="Copy Git setup command">Copy</button></div>
-    <p>Use T3 Code on your desktop to update the server and Codex. Your projects and sign-ins stay in the app’s private storage.</p>
-  </details>
   <div id="feedback" role="status"></div>
 </main>
 </body>
