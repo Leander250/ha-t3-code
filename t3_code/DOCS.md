@@ -28,11 +28,35 @@ gh repo clone OWNER/REPOSITORY
 
 Add the cloned folder as its own project on the new machine. Start a small thread there, close the desktop, then reconnect and check its result. Existing Windows threads keep running on Windows unless you move them. Check for pending approvals before leaving the machine unattended.
 
+## Open a remote project from Windows
+
+SSH and SFTP use the same `coder` account and project files as T3. The default host port is **2222**. The server starts only when a valid list of public keys is configured. Keep the port on a trusted network. A key grants shell access to all projects and credentials in this app.
+
+1. In the app’s **Configuration**, add your OpenSSH **public** key to **SSH public keys**. Use one line per key from a `.pub` file. Leave the private key on your computer. Save and restart the app when it is idle.
+2. In the app log, find the ED25519 host fingerprint. In `%USERPROFILE%\\.ssh\\config`, add an alias with your HA address and key path. This matters because T3 passes the alias to IntelliJ without a separate port.
+
+```sshconfig
+Host ha-t3
+    HostName homeassistant.local
+    User coder
+    Port 2222
+    IdentityFile ~/.ssh/id_ed25519
+    IdentitiesOnly yes
+```
+
+3. Run `ssh ha-t3` from Windows. Check the fingerprint against the HA app log before accepting it. Run `ls ~/projects` to check your files, then `exit`. You can also use `sftp ha-t3`.
+4. In T3 Desktop, open **Settings → Environments → List**. Expand **Routes** for the existing HA environment and select **Add route → SSH**. Enter `ha-t3` as the host. Leave username and port blank to use your SSH config. Keep T3 Connect for access away from home.
+5. Choose **Open in IntelliJ IDEA** on a remote project. T3 hands the alias and remote project path to JetBrains Gateway. This can install an IDE backend in the app and use additional RAM and disk. SFTP works independently.
+
+The host key persists under `/data/ssh`. To revoke a key, remove it in HA and restart the app. Clear the list to stop SSH entirely. A separate Home Assistant SSH app connects to a different container.
+
 ## Before leaving a job unattended
 
 Try a small edit and test run with your chosen permissions first. On Home Assistant OS, the nested Codex shell sandbox can fail before the command starts with `bwrap: Failed to make / slave: Permission denied`.
 
 In a live test with T3 Code 0.1.16 and Codex 0.177.3, the same command worked in Auto mode after Codex requested approval to run outside its inner sandbox. The command still ran as the app’s non-root user with HA Protection mode enabled. It could access that user’s other files, including credentials. Review the requested command and approve only work you trust.
+
+Full access skips the Codex filesystem sandbox for ordinary commands. It leaves HA Protection mode in place, but the agent can run commands without approval as the app user. Only use it with trusted code.
 
 A retry can need your input or be declined. Even in Auto mode, a job can wait overnight for a decision. Keep Protection mode on. If a project requires nested sandbox isolation, use a host that supports it.
 

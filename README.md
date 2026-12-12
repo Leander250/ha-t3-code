@@ -12,7 +12,7 @@ Install **T3 Code**, keep Protection mode enabled, start the app and choose **Op
 
 ## How it works
 
-The app uses Home Assistant ingress only for account setup. T3 listens on loopback inside the container. T3 Connect makes the environment accessible to signed-in clients through an outbound managed tunnel. The app publishes no LAN port and requests no HA API, host network, Docker socket or HA configuration mount.
+The app uses Home Assistant ingress only for account setup. T3 listens on loopback inside the container. T3 Connect makes the environment accessible to signed-in clients through an outbound managed tunnel. [Key-only SSH and SFTP](t3_code/DOCS.md#open-a-remote-project-from-windows) use port 2222 by default. The SSH server stays off until you supply a public key. The app requests no HA API, host network, Docker socket or HA configuration mount.
 
 Use trusted projects and accounts. Agents can read workspace credentials and access network services. Builds share CPU, memory and storage with Home Assistant. For unattended work, check the [Codex sandbox limitation](t3_code/DOCS.md#before-leaving-a-job-unattended) and test your permission settings first.
 
@@ -24,9 +24,10 @@ Use Node.js 24, Docker with Linux amd64 containers and Bash.
 node --test tests/*.test.mjs
 docker build --platform linux/amd64 -t ha-t3-dev t3_code
 bash tests/smoke.sh
+bash tests/ssh.sh
 ```
 
-The smoke test uses a disposable, unlinked server. It checks managed mode, local binding, CLI availability, ingress rejection, project creation and persistence. A real T3 account is required for end-to-end remote access.
+The smoke test uses a disposable, unlinked server. It checks managed mode, local binding, CLI availability, ingress rejection, project creation and persistence. The SSH test checks login, SFTP, loopback forwarding, rejected keys and persistence across container replacement. Pass the new image and old image as arguments to test an upgrade. A real T3 account is required for end-to-end remote access.
 
 When releasing, refresh stable versions and SHA-256 values in [fetch.sh](t3_code/fetch.sh), verify the managed layout and launcher protocol, update the app version and changelog, and push the matching `vX.Y.Z` tag separately after the branch. GitHub Actions tests the image before publishing it to GHCR. Verify anonymous pulls before announcing a release.
 
