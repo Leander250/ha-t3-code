@@ -51,6 +51,9 @@ pre { flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0; fo
 [hidden], :empty:is(p,small,#feedback,#ssh-state) { display: none; }
 @media (max-width: 620px) {
   .grid { grid-template-columns: minmax(0, 1fr); }
+  .snippet { flex-direction: column; gap: 5px; }
+  .snippet button { align-self: flex-end; }
+  pre { max-width: 100%; }
   .resources dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   header { gap: 8px; }
   header img { width: 38px; height: 38px; }
