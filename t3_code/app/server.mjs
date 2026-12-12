@@ -74,6 +74,19 @@ async function change(action) {
   }
 }
 
+function sshStatus() {
+  const info = process.env.SSH_INFO;
+  if (!info) return { state: 'disabled', keys: 0 };
+  if (info === 'failed') return { state: 'failed' };
+  const [count, fingerprint] = info.split(' ');
+  let running = false;
+  try {
+    const pid = fs.readFileSync('/run/sshd.pid', 'utf8').trim();
+    running = fs.readFileSync('/proc/' + pid + '/comm', 'utf8').trim() === 'sshd';
+  } catch { /* No active daemon. */ }
+  return { state: running ? 'running' : 'stopped', keys: Number(count), fingerprint };
+}
+
 const server = http.createServer((req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -96,7 +109,7 @@ const server = http.createServer((req, res) => {
     }));
     return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
       status, detail, checkedAt, versions, ...launcher.status(), busy, challenge, error,
-      haConfig: process.env.HA_CONFIG_ACCESS ?? 'off'
+      ssh: sshStatus(), haConfig: process.env.HA_CONFIG_ACCESS ?? 'off'
     }));
   }
   if (req.method === 'POST' && ['/link', '/unlink'].includes(req.url)) {
