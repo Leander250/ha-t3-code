@@ -34,6 +34,21 @@ inside sh -ec '
   t3 project add "$PWD/smoke"
 '
 identity=$(inside cat /data/home/.t3/userdata/environment-id)
+# Exercise a real crash, including the orphaned server still holding the port.
+inside sh -ec 'kill -KILL "$(pgrep -f "^/data/home/.local/bin/t3 __service-launcher$")"'
+for i in {1..30}; do
+  if inside sh -ec '
+    pid=$(jq -r .pid ~/.t3/userdata/server-runtime.json)
+    launcher=$(pgrep -f "^/data/home/.local/bin/t3 __service-launcher$")
+    test "$(ps -o ppid= -p "$pid" | tr -d " ")" = "$launcher"
+  ' 2>/dev/null; then break; fi
+  sleep 1
+done
+inside sh -ec '
+  launcher=$(pgrep -f "^/data/home/.local/bin/t3 __service-launcher$")
+  test "$(pgrep -P "$launcher" -x t3)" = "$(jq -r .pid ~/.t3/userdata/server-runtime.json)"
+'
+ready
 docker restart "$id"
 ready
 test "$identity" = "$(inside cat /data/home/.t3/userdata/environment-id)"

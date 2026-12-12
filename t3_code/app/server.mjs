@@ -39,7 +39,20 @@ async function refresh() {
   return reading;
 }
 
-const launcher = supervise(() => spawn(cli, ['__service-launcher'], { stdio: 'ignore' }));
+const launcher = supervise(() => {
+  // A killed launcher can leave its server holding the port and runtime lock.
+  // Give each launcher its own process group, separate from SSH and ingress.
+  const child = spawn(cli, ['__service-launcher'], { stdio: 'ignore', detached: true });
+  child.once('close', (code, signal) => {
+    if (!child.pid || (!signal && code === 0)) return;
+    try { process.kill(-child.pid, 'SIGTERM'); }
+    catch (error) {
+      if (error.code !== 'ESRCH') console.warn('Could not stop the old T3 process group.');
+    }
+  });
+  return child;
+});
+
 async function change(action) {
   busy = action;
   error = challenge = null;

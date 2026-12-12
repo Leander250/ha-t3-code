@@ -24,6 +24,8 @@ if [ ! -f "$host" ]; then
     ssh-keygen -q -t ed25519 -N '' -C ha-t3 -f "$host"
 fi
 /usr/sbin/sshd -t -f /opt/app/sshd_config
+# Allow the dashboard to check the daemon PID without access to private keys.
+umask 022
 /usr/sbin/sshd -f /opt/app/sshd_config
 fingerprint=$(ssh-keygen -lf "$host" | awk '{print $2}')
 printf 'SSH enabled for coder. ED25519 host fingerprint: %s\n' "$fingerprint" >&2
