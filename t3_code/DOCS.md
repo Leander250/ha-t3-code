@@ -50,6 +50,18 @@ Host ha-t3
 
 The host key persists under `/data/ssh`. To revoke a key, remove it in HA and restart the app. Clear the list to stop SSH entirely. A separate Home Assistant SSH app connects to a different container.
 
+## Read Home Assistant configuration files
+
+Access is off by default, including after an upgrade. Leave **Protection mode** on. This setting applies to every T3 project, agent and SSH/SFTP session in the app. Anyone with access can copy readable files, which may include `secrets.yaml`, tokens and other private data.
+
+1. In **Settings → Apps → T3 Code → Configuration**, enable **Read Home Assistant configuration files** (`homeassistant_config_access`).
+2. Save and restart **T3 Code** when no jobs are running. Choose **Open Web UI** and check **Home Assistant files** for the active setting.
+3. In the remote T3 terminal, run `ls -l /ha/config/configuration.yaml`. Open `/ha/config` to inspect the live configuration. Keep edits and build outputs in a writable project under `/data/home/projects`.
+
+To revoke access, turn the switch off, save and restart the app. Copies already made in projects or conversations remain there.
+
+Supervisor mounts the configuration folder read-only on every start. With access off, only container root can traverse its parent directory. With access on, the non-root `coder` account can read files allowed by their existing permissions. The app never changes permissions on HA files. If the mount is missing, writable or inaccessible to `coder`, the app keeps access blocked and reports this in the Web UI and log.
+
 ## Before leaving a job unattended
 
 Try a small edit and test run with your chosen permissions first. On Home Assistant OS, the nested Codex shell sandbox can fail before the command starts with `bwrap: Failed to make / slave: Permission denied`.
@@ -76,4 +88,4 @@ The private home at `/data/home` includes projects, provider logins, T3 history 
 - If the server stops, check free disk space and restart this app. An app restart can interrupt work. Before a major change, save project work and back up the app. Avoid forcing an older T3 binary onto a newer database.
 - If a provider reports a sandbox limitation, keep Protection mode on. Review the thread’s permission requirements and use a separate machine for work requiring host privileges.
 
-This app shares host resources and can reach network services. It has no Home Assistant configuration mount, Docker socket, host SSH service or HA API permission.
+This app shares host resources and can reach network services. It has no Docker socket, host SSH service or HA API permission.
