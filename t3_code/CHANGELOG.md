@@ -2,6 +2,7 @@
 
 ## 0.5.0
 
+- Add 64-bit ARM (aarch64) support alongside amd64. Home Assistant selects the matching image automatically.
 - **Breaking change** — The image no longer includes Codex. The app stops creating and updating `~/.local/bin/codex`. Existing installations and credentials stay in place, but the old terminal shortcut can break after a provider update. See the [upgrade instructions](DOCS.md#upgrading-from-040-or-earlier).
 - Install and sign in to Codex, Claude Code, Google Antigravity or another supported agent in T3 Code under **Settings → Providers**. Select the Home Assistant environment first.
 - The dashboard links to provider setup guides. Check provider versions and sign-ins in T3 Code. GitHub status and optional sign-in commands remain on the dashboard.

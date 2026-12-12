@@ -1,6 +1,6 @@
 # T3 Code for Home Assistant
 
-Run [T3 Code](https://t3.codes/) on an amd64 Home Assistant OS machine. Start a thread in that environment from your desktop, then shut the desktop down. The server and its projects stay on the Home Assistant machine. A job that needs input or approval will wait for you.
+Run [T3 Code](https://t3.codes/) on a 64-bit x86 (amd64) or ARM (aarch64) Home Assistant OS machine. Start a thread in that environment from your desktop, then shut the desktop down. The server and its projects stay on the Home Assistant machine. A job that needs input or approval will wait for you.
 
 This unofficial community app includes T3 Code, Git, GitHub CLI, Node.js, Python, a C/C++ toolchain and the T3 Connect relay client. The image ships without coding agents. Install only the providers you use.
 
@@ -22,7 +22,7 @@ Use trusted projects and accounts. Agents can read workspace credentials and acc
 
 ## Development
 
-Use Node.js 24, Docker with Linux amd64 containers and Bash.
+Use Node.js 24, Docker with Linux containers and Bash. On ARM64 use `linux/arm64` in the build command.
 
 ```sh
 node --test tests/*.test.mjs
@@ -38,6 +38,6 @@ The configuration test uses sample files and an isolated Docker network (`172.30
 
 Before release, run `bash tests/providers.sh` with internet access. This downloads Codex, Claude Code and Google Antigravity through T3's provider installer in separate disposable containers and checks discovery after container replacement. It uses short-lived local sessions only in those containers. Sign-in and a real thread still require a provider account.
 
-When releasing, refresh stable versions and SHA-256 values in [fetch.sh](t3_code/fetch.sh), verify the managed layout and launcher protocol, update the app version and changelog, and push the matching `vX.Y.Z` tag separately after the branch. GitHub Actions tests the image before publishing it to GHCR. Verify anonymous pulls before announcing a release.
+When releasing, refresh stable versions and SHA-256 values for both platforms in [fetch.sh](t3_code/fetch.sh), verify the managed layout and launcher protocol, update the app version and changelog, and push the matching `vX.Y.Z` tag separately after the branch. GitHub Actions tests each platform on a native runner. The tag workflow runs provider tests and publishes one multi-architecture image to GHCR. Verify anonymous pulls for both platforms before creating the GitHub Release.
 
 The wrapper uses the [MIT license](LICENSE). T3 Code, cloudflared and the other packaged tools retain their own licenses.

@@ -1,6 +1,6 @@
 # T3 Code
 
-This app is a separate Linux environment for amd64 Home Assistant OS hosts. Your desktop projects and credentials stay on your desktop until you choose to transfer or clone a project.
+This app is a separate Linux environment for 64-bit x86 (amd64) and 64-bit ARM (aarch64) Home Assistant OS hosts. Home Assistant selects the matching image automatically. Your desktop projects and credentials stay on your desktop until you choose to transfer or clone a project.
 
 ## Connect your desktop
 

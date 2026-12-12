@@ -5,6 +5,7 @@ description: Run a private T3 Code environment and choose your AI providers in T
 url: https://github.com/Leander250/ha-t3-code
 arch:
   - amd64
+  - aarch64
 image: ghcr.io/leander250/ha-t3-code
 startup: application
 boot: auto
