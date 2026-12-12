@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- **Breaking change** — The image no longer includes Codex. The app stops creating and updating `~/.local/bin/codex`. Existing installations and credentials stay in place, but the old terminal shortcut can break after a provider update. See the [upgrade instructions](DOCS.md#upgrading-from-040-or-earlier).
+- Install and sign in to Codex, Claude Code, Google Antigravity or another supported agent in T3 Code under **Settings → Providers**. Select the Home Assistant environment first.
+- The dashboard links to provider setup guides. Check provider versions and sign-ins in T3 Code. GitHub status and optional sign-in commands remain on the dashboard.
+
+Includes T3 Code 0.1.16 and cloudflared 2026.12.0. No new permissions or configuration options. Back up the app and wait for active jobs to finish before upgrading.
+
 ## 0.4.0
 
 - Show SSH and SFTP status, authorized key count and the ED25519 fingerprint. Copy an SSH alias after entering the LAN host and port.

@@ -4,32 +4,47 @@ This app is a separate Linux environment for amd64 Home Assistant OS hosts. Your
 
 ## Connect your desktop
 
-1. Start the app with **Protection mode** enabled. Enable **Start on boot** for overnight use. Open **Web UI** as a Home Assistant administrator.
-2. Select **Link T3 account**. Open the approval page, check the code, and approve with the account you use in T3 Code. Only approve requests you initiated. The account gains control of this coding environment.
-3. In T3 Code on your desktop, sign in to that account and select the new machine under **Settings → Environments**. Rename it to something recognizable. Consider enabling device approval under **Sharing & access**.
-4. Add a project at `/data/home/projects` on that machine and open its terminal. Run the following commands there.
+Start the app with **Protection mode** enabled. Enable **Start on boot** for overnight use. Open **Web UI** as a Home Assistant administrator.
+
+1. Select **Link T3 account**. Open the approval page, check the code, and approve with the account you use in T3 Code. Only approve requests you initiated. The account gains control of this coding environment.
+2. In T3 Code on your desktop, sign in to that account and select the new machine under **Settings → Environments**. Rename it to something recognizable. Consider enabling device approval under **Sharing & access**.
+3. Open **Settings → Providers** in T3 Code. Select the **Home Assistant environment** so T3 installs the agent on that machine. Choose a provider, enable it if needed and follow the install and sign-in prompts. You need one ready provider to start a thread.
+4. Add a project at `/data/home/projects` on that machine and open its terminal. [Clone a repository](#run-a-project) or open an existing project.
+
+## Choose a provider
+
+The app starts without any agents. Each first installation needs internet access and free space on the Home Assistant host. T3 handles provider sign-in and shows the available models.
+
+- [Codex](https://t3.codes/docs/providers-codex) can show a device code for remote sign-in. You may need to enable device codes in your ChatGPT security settings.
+- [Claude Code](https://t3.codes/docs/providers-claude) opens Anthropic's sign-in page. If the browser gives you a code, paste it back into T3.
+- [Google Antigravity](https://t3.codes/docs/providers-antigravity) uses a separate T3 sign-in from your terminal or IDE. If T3 needs its managed runtime, allow at least 1.25 GiB of free space.
+
+T3 also supports [other providers](https://t3.codes/docs/install#providers) and [ACP agents](https://t3.codes/docs/providers-acp). Some require manual installation in the remote terminal. The app includes `/data/home/.local/bin` on the executable search path. Keep codes private. No tokens belong in Home Assistant options.
+
+### Optional GitHub sign-in
+
+For private GitHub repositories, run these commands in the remote terminal.
 
 ```sh
-codex login --device-auth
 gh auth login --web --git-protocol https
 gh auth setup-git
 ```
 
-For [Codex device sign-in](https://developers.openai.com/codex/auth/), you may need to enable device codes in your ChatGPT security settings. GitHub sign-in is optional for public projects. Keep codes private. No tokens belong in Home Assistant options.
+For public repositories you can use `git clone` with an HTTPS URL without signing in.
 
 ## Dashboard
 
 Choose **Open Web UI** in Home Assistant. The dashboard uses the same admin-only ingress as setup.
 
 - **Resources** shows usage for the entire app. Each busy logical CPU counts as 100%. Memory includes file cache. Free disk reflects the filesystem shared with HA. Projects measures disk space under `/data/home/projects` only, without following symbolic links. The scan runs at most once every five minutes while the page is open. A dash means a sample is pending or unavailable.
-- **Accounts** checks `codex login status` every 30 seconds and `gh auth status --hostname github.com` every minute while open. Codex reports its local login. GitHub may contact GitHub.com. **Unverified** means the CLI could not confirm the state. Check connectivity before signing in again.
+- **AI providers** links to setup guides. Check versions and sign-ins under **Settings → Providers** in T3 Code.
 - **T3 Connect** shows the last check and a troubleshooting hint when T3 reports a known failure. SSH works independently.
 - **SSH & SFTP** shows the public host fingerprint and number of accepted keys. Enter your LAN address and mapped host port under **Desktop SSH configuration** to copy a client entry. These fields only edit the example.
-- **First project & terminal commands** collapses after T3 Connect is reachable and Codex is signed in. Expand it to copy individual commands. If clipboard access is blocked, copy the selected text manually.
+- **First project** includes a collapsible **GitHub.com** section with copyable commands. The dashboard checks `gh auth status --hostname github.com` every minute while open. GitHub CLI may contact GitHub.com. **Unverified** means the CLI could not confirm the state.
 
 ## Run a project
 
-Clone the project in that terminal. Substitute the repository name you want.
+After signing in to GitHub, clone the project in that terminal. Substitute the repository name you want.
 
 ```sh
 cd /data/home/projects
@@ -84,17 +99,37 @@ A retry can need your input or be declined. Even in Auto mode, a job can wait ov
 
 ## Updates and storage
 
-Use the desktop [Update controls](https://t3.codes/docs/updating) for the remote server and Codex provider. The app uses T3’s managed launcher and provider installation directories. It does not install systemd services. The setup page reports installed versions and may take 30 seconds to refresh.
+Use T3's [update controls](https://t3.codes/docs/updating) for the remote server and supported provider installations. Follow the vendor's instructions for custom installations. The dashboard reports the T3 server version and may take 30 seconds to refresh.
 
-Home Assistant updates the container and its remaining tools. On startup, the bundled releases initialize empty storage and replace older stable selections. Newer installed selections are kept. The launcher and managed directory layout are internal T3 interfaces that could change in a future release.
+Home Assistant updates the container and its remaining tools. On startup, the bundled T3 server initializes empty storage and replaces older stable server versions. Newer installed versions are kept. The launcher and managed directory layout are internal T3 interfaces that could change in a future release.
 
 The private home at `/data/home` includes projects, provider logins, T3 history and downloaded runtimes. Protect backups like credentials and allow space for repositories and build artifacts. Push important commits separately. Removing the app can remove all local data.
+
+### Upgrading from 0.4.0 or earlier
+
+Version 0.5.0 leaves installed providers, credentials and projects in place. The app stops maintaining the old `~/.local/bin/codex` shortcut. A later T3 update can leave that shortcut pointing to an older or removed version. Check **Settings → Providers** for the selected environment before reinstalling anything.
+
+If you also use Codex in a terminal, the following commands refresh the shortcut only when it points into `~/.t3/tools/codex/<version>/bin/codex` and the active executable exists.
+
+```sh
+root="$HOME/.t3/tools/codex"
+link="$HOME/.local/bin/codex"
+case "$(readlink "$link")" in
+  "$root"/*/bin/codex)
+    version=$(jq -er '.version' "$root/active.json") &&
+      test -x "$root/$version/bin/codex" &&
+      ln -sfnT "$root/$version/bin/codex" "$link" ;;
+esac
+codex --version
+```
+
+This refreshes the terminal shortcut once. Repeat after a managed update if needed. Leave standalone installations alone.
 
 ## Connection and recovery
 
 - **Unlinked** means the local server is ready for account setup. If approval expires, start a new sign-in.
 - **Connecting** means the link exists while T3 checks the tunnel. Check outbound connectivity, the account’s host limit and [T3 Connect troubleshooting](https://t3.codes/docs/remote-access). No router port forwarding is required.
-- To disconnect, choose **Unlink and sign out**. Check your T3 account for any remaining registration. This leaves projects and independent provider credentials intact. Run `codex logout` and `gh auth logout` in the remote terminal first if you also want to remove those logins.
+- To disconnect, choose **Unlink and sign out**. Check your T3 account for any remaining registration. This leaves projects and independent provider credentials intact. To remove those logins too, sign out of providers in T3 and run `gh auth logout` in the remote terminal before unlinking.
 - If the launcher exits unexpectedly, the app retries after 5, 15 and 60 seconds. Five minutes of stable operation resets the retry count. A recovery can interrupt running work. If retries run out, check free disk space and the app log, then restart this app. An app restart can interrupt work. Before a major change, save project work and back up the app. Avoid forcing an older T3 binary onto a newer database.
 - If a provider reports a sandbox limitation, keep Protection mode on. Review the thread’s permission requirements and use a separate machine for work requiring host privileges.
 
