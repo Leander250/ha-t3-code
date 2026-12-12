@@ -20,12 +20,12 @@ ready() {
 ready
 inside t3 --version
 inside codex --version
-inside t3 connect status --json | jq -e '.desired == false and .relayClient.status == "available"'
+inside t3 connect status --json | docker exec -i "$id" jq -e '.desired == false and .relayClient.status == "available"'
 test "$(inside curl -so /dev/null -w '%{http_code}' http://127.0.0.1:8099/)" = 403
 inside sh -ec '
   pid=$(jq -r .pid ~/.t3/userdata/server-runtime.json)
   test "$(stat -c %u /proc/$pid)" = "$(id -u)"
-  ! grep -qa SUPERVISOR_TOKEN /proc/$pid/environ
+  if grep -qa SUPERVISOR_TOKEN /proc/$pid/environ; then exit 1; fi
   test ! -e /config && test ! -e /var/run/docker.sock
   cd ~/projects
   mkdir smoke
