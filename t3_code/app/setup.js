@@ -9,17 +9,83 @@ const messages = {
   unknown: 'Cannot read T3 status. Check the app logs and your network.'
 };
 
-let sending = false;
+const labels = { 'signed-in': 'Signed in', 'signed-out': 'Signed out', checking: 'Checking…' };
+let sending = false, setupTouched = false;
+el('setup').querySelector('summary').onclick = () => { setupTouched = true; };
+
+function bytes(n) {
+  if (!Number.isFinite(n)) return '—';
+  const unit = Math.min(4, Math.floor(Math.log(Math.max(1, n)) / Math.log(1024)));
+  return Number((n / 1024 ** unit).toFixed(1)) + ' ' + ['B', 'KiB', 'MiB', 'GiB', 'TiB'][unit];
+}
+
+function dashboard({ resources, accounts, ssh, checkedAt, status }) {
+  el('cpu').textContent = Number.isFinite(resources.cpu) ? resources.cpu + '%' : '—';
+  for (const id of ['memory', 'available', 'workspace']) el(id).textContent = bytes(resources[id]);
+  for (const id of ['codex', 'github']) {
+    el(id).textContent = labels[accounts[id]] ?? 'Unverified';
+    el(id).dataset.ok = accounts[id] === 'signed-in';
+  }
+  if (!setupTouched && status === 'connected' && accounts.codex === 'signed-in') el('setup').open = false;
+  el('checked').textContent = checkedAt ? 'Last checked ' + new Date(checkedAt).toLocaleTimeString() : '';
+  const active = ssh.state === 'running';
+  el('ssh-state').textContent = { running: 'Running', disabled: 'Off', stopped: 'Stopped', failed: 'Failed' }[ssh.state];
+  el('ssh-state').dataset.ok = active;
+  el('ssh-info').textContent = active
+    ? 'User coder · Port 2222 in the app · ' + ssh.keys + ' authorized ' + (ssh.keys === 1 ? 'key' : 'keys')
+    : ssh.state === 'disabled' ? 'Add an SSH public key in the app configuration and restart to enable SSH.'
+      : 'Check SSH public keys and the app log, then restart the app.';
+  el('ssh-details').hidden = !active;
+  el('fingerprint').textContent = ssh.fingerprint ?? '';
+}
+
+function configuration() {
+  const host = el('host').value.trim(), port = el('port').valueAsNumber;
+  const valid = /^[a-z0-9:][a-z0-9.:-]*$/i.test(host) && Number.isInteger(port) && port > 0 && port <= 65535;
+  el('config').textContent = valid
+    ? ['Host ha-t3', '    HostName ' + host, '    User coder', '    Port ' + port, '    ForwardAgent no'].join('\n')
+    : 'Enter a host name or IP and a port from 1 to 65535.';
+  document.querySelector('[data-copy=config]').disabled = !valid;
+}
+el('host').oninput = el('port').oninput = configuration;
+configuration();
+
+let toast;
+for (const button of document.querySelectorAll('[data-copy]')) {
+  button.onclick = async () => {
+    const source = el(button.dataset.copy);
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(source.textContent);
+      copied = true;
+    } catch {
+      // LAN HTTP and some embedded browsers lack async clipboard access.
+      const selection = window.getSelection();
+      selection.selectAllChildren(source);
+      try { copied = document.execCommand('copy'); } catch { /* Leave selected for manual copy. */ }
+      if (copied) selection.removeAllRanges();
+    }
+    el('feedback').textContent = copied ? 'Copied' : 'Text selected. Use your device’s Copy action.';
+    clearTimeout(toast);
+    toast = setTimeout(() => { el('feedback').textContent = ''; }, 3000);
+  };
+}
+
 async function render() {
   const response = await fetch('status', { cache: 'no-store' });
   if (!response.ok) throw Error();
-  const { status, challenge, busy, error, running, versions, haConfig } = await response.json();
+  const data = await response.json();
+  const { status, detail, challenge, busy, error, running, retryAt, versions, haConfig } = data;
+  dashboard(data);
   const linked = ['connected', 'connecting', 'provisioning'].includes(status);
-  el('badge').textContent = !running ? 'Stopped' : busy ? 'Working…' :
+  el('badge').textContent = !running ? (retryAt ? 'Retrying' : 'Stopped') : busy ? 'Working…' :
     status === 'offline' ? 'Unlinked' : status[0].toUpperCase() + status.slice(1);
   el('badge').dataset.ok = running && status === 'connected';
   el('message').textContent = busy === 'link' ? 'Approve this environment with your T3 account.' :
-    busy === 'unlink' ? 'Disconnecting…' : !running ? 'T3 stopped. Restart the app in Home Assistant.' : messages[status];
+    busy === 'unlink' ? 'Disconnecting…' : !running ?
+      (retryAt ? 'Launcher stopped. Retrying in ' + Math.max(0, Math.ceil((retryAt - Date.now()) / 1000)) + ' s.'
+        : 'Launcher stopped after repeated failures. Check free disk space and the app log, then restart the app.')
+      : detail || messages[status];
   el('link').hidden = sending || busy || !running || !['offline', 'revoked'].includes(status);
   el('unlink').hidden = sending || busy || !linked;
   el('approval').hidden = !challenge;
@@ -36,6 +102,9 @@ async function render() {
 }
 
 function failed() {
+  el('badge').textContent = 'Unavailable';
+  el('badge').dataset.ok = false;
+  el('message').textContent = 'Cannot refresh the dashboard. Displayed values may be stale.';
   el('approval').hidden = el('link').hidden = el('unlink').hidden = true;
   el('error').textContent = 'Setup unavailable. Reopen this page from Home Assistant.';
 }

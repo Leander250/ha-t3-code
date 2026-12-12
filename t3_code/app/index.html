@@ -10,38 +10,75 @@
 <body>
 <main>
   <header>
-    <svg viewBox="0 0 44 44" width="44" height="44" aria-hidden="true">
-      <rect width="44" height="44" rx="12" fill="currentColor"/>
-      <path d="m11 14 8 8-8 8m12 0h10" stroke="white" stroke-width="3" fill="none"/>
-    </svg>
-    <h1>T3 Code</h1>
+    <img src="mark.svg" width="50" height="50" alt="">
+    <div><h1>T3 Code</h1><div id="versions"></div></div>
     <span id="badge">Starting</span>
   </header>
-  <section>
-    <h2>T3 Connect</h2>
-    <p id="message" aria-live="polite">Checking the environment…</p>
-    <div id="approval" hidden>
-      <code id="code"></code>
-      <p>Only approve if you requested this link and the codes match. This gives your T3 account control of the workspace.</p>
-      <a id="signin" target="_blank" rel="noopener noreferrer">Open T3 Connect ↗</a>
-    </div>
-    <button id="link" hidden>Link T3 account</button>
-    <button id="unlink" hidden>Unlink and sign out</button>
-    <p role="alert" id="error"></p>
+  <p role="alert" id="error"></p>
+  <section class="resources">
+    <h2>Resources</h2>
+    <dl>
+      <div><dt>App CPU</dt><dd id="cpu">—</dd></div>
+      <div><dt>App memory</dt><dd id="memory">—</dd></div>
+      <div><dt>Free disk</dt><dd id="available">—</dd></div>
+      <div><dt>Projects</dt><dd id="workspace">—</dd></div>
+    </dl>
+    <small>100% CPU equals one core. Project size refreshes every five minutes.</small>
   </section>
+  <div class="grid">
+    <section>
+      <h2>T3 Connect</h2>
+      <p id="message" aria-live="polite">Checking the environment…</p>
+      <small id="checked"></small>
+      <div id="approval" hidden>
+        <code id="code"></code>
+        <p>Only approve if you requested this link and the codes match. This gives your T3 account control of the workspace.</p>
+        <a id="signin" target="_blank" rel="noopener noreferrer">Open T3 Connect ↗</a>
+      </div>
+      <button id="link" hidden>Link T3 account</button>
+      <button id="unlink" class="secondary" hidden>Unlink and sign out</button>
+    </section>
+    <section>
+      <h2>Accounts</h2>
+      <dl class="rows">
+        <div><dt>Codex</dt><dd id="codex">Checking…</dd></div>
+        <div><dt>GitHub.com</dt><dd id="github">Checking…</dd></div>
+      </dl>
+      <small>Sign in from the T3 terminal. Checks can take up to a minute to refresh.</small>
+    </section>
+  </div>
   <section>
-    <h2>First project</h2>
-    <p>In T3 Code, sign in with the same account. Select this environment and open <code>/data/home/projects</code>. Run these commands in its terminal.</p>
-    <pre>codex login --device-auth
-gh auth login --web --git-protocol https
-gh auth setup-git</pre>
-    <p>Use T3 Code on your desktop to update the server and Codex. Your projects and sign-ins stay in the app’s private storage.</p>
+    <h2>SSH &amp; SFTP <span id="ssh-state"></span></h2>
+    <p id="ssh-info"></p>
+    <div id="ssh-details" hidden>
+      <small>ED25519 host fingerprint</small>
+      <code id="fingerprint"></code>
+      <details>
+        <summary>Desktop SSH configuration</summary>
+        <p>Use your Home Assistant LAN address and the host port set in Network. Add this entry to <code>~/.ssh/config</code> if the alias is unused.</p>
+        <div class="fields">
+          <label>Host name or IP<input id="host" value="homeassistant.local" maxlength="253" autocomplete="off"></label>
+          <label>Host port<input id="port" type="number" min="1" max="65535" value="2222"></label>
+        </div>
+        <div class="snippet"><pre id="config"></pre><button data-copy="config" aria-label="Copy SSH configuration">Copy</button></div>
+        <p>Run <code>ssh ha-t3</code> and compare the fingerprint above. In T3 Desktop, add <code>ha-t3</code> as an SSH route to this environment.</p>
+      </details>
+    </div>
   </section>
   <section>
     <h2>Home Assistant files</h2>
     <p id="ha-config"></p>
   </section>
-  <footer id="versions"></footer>
+  <details id="setup" open>
+    <summary>First project &amp; terminal commands</summary>
+    <p>In T3 Code, sign in with the same account. Select this environment, open <code>/data/home/projects</code> and run these commands in its terminal.</p>
+    <div class="snippet"><pre id="codex-login">codex login --device-auth</pre><button data-copy="codex-login" aria-label="Copy Codex login command">Copy</button></div>
+    <p>GitHub sign-in is optional for public projects.</p>
+    <div class="snippet"><pre id="gh-login">gh auth login --web --git-protocol https</pre><button data-copy="gh-login" aria-label="Copy GitHub login command">Copy</button></div>
+    <div class="snippet"><pre id="gh-git">gh auth setup-git</pre><button data-copy="gh-git" aria-label="Copy Git setup command">Copy</button></div>
+    <p>Use T3 Code on your desktop to update the server and Codex. Your projects and sign-ins stay in the app’s private storage.</p>
+  </details>
+  <div id="feedback" role="status"></div>
 </main>
 </body>
 </html>
