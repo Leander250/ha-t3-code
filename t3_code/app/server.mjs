@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { promisify } from 'node:util';
-import { allowed, phase, prompt } from './connect.mjs';
+import { allowed, diagnostic, phase, prompt } from './connect.mjs';
 import { prepare } from './runtime.mjs';
 
 const home = process.env.HOME;
@@ -18,18 +18,21 @@ const assets = new Map([
 ]);
 let login, busy, challenge, error, stopping;
 let status = 'starting';
-let reading;
+let reading, detail, checkedAt;
 
 async function refresh() {
   if (reading) return reading;
-  reading = (async () => {
+  reading = Promise.resolve().then(async () => {
+    detail = null;
     try {
       sync();
       const { stdout } = await promisify(execFile)(cli, [...args, 'status', '--json'], { timeout: 15000 });
-      status = phase(JSON.parse(stdout));
+      const state = JSON.parse(stdout);
+      status = phase(state);
+      detail = diagnostic(state);
     } catch { status = 'unknown'; }
-    finally { reading = null; }
-  })();
+    finally { checkedAt = Date.now(); reading = null; }
+  });
   return reading;
 }
 
@@ -84,11 +87,15 @@ const server = http.createServer((req, res) => {
   }
   if (req.method === 'GET' && req.url === '/status') {
     const versions = Object.fromEntries(['t3', 'codex'].map(tool => {
-      const link = fs.readlinkSync(home + '/.local/bin/' + tool);
-      return [tool, link.split('/').at(tool === 't3' ? -2 : -3)];
+      try {
+        const link = fs.readlinkSync(home + '/.local/bin/' + tool);
+        const version = link.split('/').at(tool === 't3' ? -2 : -3);
+        if (/^\d+\.\d+\.\d+[\w.+-]*$/.test(version)) return [tool, version];
+      } catch { /* Runtime replacement in progress. */ }
+      return [tool, 'unknown'];
     }));
     return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
-      status, versions, ...launcher.status(), busy, challenge, error,
+      status, detail, checkedAt, versions, ...launcher.status(), busy, challenge, error,
       haConfig: process.env.HA_CONFIG_ACCESS ?? 'off'
     }));
   }
@@ -109,7 +116,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     process.exit(0);
   });
 }
-if (!stopping) launcher.start();
+launcher.start();
 server.listen(8099, '0.0.0.0', () => console.log('Setup ready through Home Assistant ingress.'));
 setTimeout(refresh, 3000);
 setInterval(() => { if (!busy) void refresh(); }, 30000);

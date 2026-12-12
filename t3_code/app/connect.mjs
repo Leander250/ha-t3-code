@@ -17,6 +17,24 @@ export function phase(status) {
   return status.linked ? 'connecting' : 'provisioning';
 }
 
+const causes = new Map([
+  ['not_linked', 'T3 has no active link. Check the account on your desktop.'],
+  ['connector_not_running', 'The tunnel client is stopped. Check the app log and available memory.'],
+  ['connector_not_ready', 'The tunnel client is starting. Allow a minute for it to register.'],
+  ['edge_unreachable', 'The relay is unreachable. Check outbound network access from Home Assistant.'],
+  ['no_connector', 'Cloudflare has no active tunnel yet. After a restart, allow a few minutes. If this persists, check outbound connectivity.'],
+  ['origin_unreachable', 'The tunnel cannot reach the local T3 server. Check launcher status and the app log.'],
+  ['dns_failed', 'The relay name did not resolve. Check DNS on the Home Assistant host.'],
+  ['timeout', 'The relay check timed out. Check internet access and retry after the next refresh.']
+]);
+
+// Never pass upstream reasons, account identifiers or relay URLs to ingress.
+export function diagnostic(state) {
+  if (!['connecting', 'provisioning'].includes(phase(state))) return null;
+  if (state.relayClient?.status === 'missing') return 'The tunnel client is missing. Check the app image.';
+  return causes.get(state.reachability?.cause) ?? null;
+}
+
 export function allowed(request) {
   // Supervisor enforces panel_admin. Never accept forwarded client IPs as proof.
   return request.socket.remoteAddress === '172.30.32.2' &&

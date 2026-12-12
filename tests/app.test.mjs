@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allowed, prompt, phase } from '../t3_code/app/connect.mjs';
+import { allowed, diagnostic, prompt, phase } from '../t3_code/app/connect.mjs';
 import { newer } from '../t3_code/app/runtime.mjs';
 
 test('only Supervisor requests can read state or submit an intentional action', () => {
@@ -29,6 +29,18 @@ test('a saved link is distinct from a reachable tunnel', () => {
   assert.equal(phase(status), 'connected');
   status.revoked = true;
   assert.equal(phase(status), 'revoked');
+});
+
+test('diagnostics only use known causes and discard stale and private details', () => {
+  const state = { desired: true, linked: true, reachability: { cause: 'no_connector', reason: 'secret' } };
+  assert.match(diagnostic(state), /Cloudflare/);
+  assert.doesNotMatch(diagnostic(state), /secret/);
+  state.reachability.cause = 'dns_failed';
+  assert.match(diagnostic(state), /DNS/);
+  state.reachability.status = 'reachable';
+  assert.equal(diagnostic(state), null);
+  state.reachability = { cause: 'secret' };
+  assert.equal(diagnostic(state), null);
 });
 
 test('seed a fresh install and preserve newer or prerelease selections', () => {
