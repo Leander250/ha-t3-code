@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0
+
+- Show SSH and SFTP status, authorized key count and the ED25519 fingerprint. Copy an SSH alias after entering the LAN host and port.
+- Track app CPU, memory, available disk space and the size of the projects folder.
+- Check Codex and GitHub.com sign-in without showing account names or tokens.
+- Retry unexpected T3 launcher exits after 5, 15 and 60 seconds. Stop after repeated failures.
+- Add an app store icon and logo.
+- Explain common T3 Connect problems including DNS failures, tunnel startup and local server outages.
+- Copy terminal commands individually. First-project instructions collapse when T3 Connect and Codex are ready.
+
+Includes T3 Code 0.1.16, Codex 0.177.4 and cloudflared 2026.12.0. No new permissions or configuration options since 0.3.0. Wait for active jobs to finish before updating. If upgrading from 0.2.0, review the read-only configuration mount introduced in 0.3.0. Access remains off by default.
+
 ## 0.3.0
 
 - Add **Read Home Assistant configuration files** in the app configuration. Access for T3, agents and SSH/SFTP starts off. Enable it and restart the app to read `/ha/config` with Protection mode on.

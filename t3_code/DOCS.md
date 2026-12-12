@@ -17,6 +17,16 @@ gh auth setup-git
 
 For [Codex device sign-in](https://developers.openai.com/codex/auth/), you may need to enable device codes in your ChatGPT security settings. GitHub sign-in is optional for public projects. Keep codes private. No tokens belong in Home Assistant options.
 
+## Dashboard
+
+Choose **Open Web UI** in Home Assistant. The dashboard uses the same admin-only ingress as setup.
+
+- **Resources** shows usage for the entire app. Each busy logical CPU counts as 100%. Memory includes file cache. Free disk reflects the filesystem shared with HA. Projects measures disk space under `/data/home/projects` only, without following symbolic links. The scan runs at most once every five minutes while the page is open. A dash means a sample is pending or unavailable.
+- **Accounts** checks `codex login status` every 30 seconds and `gh auth status --hostname github.com` every minute while open. Codex reports its local login. GitHub may contact GitHub.com. **Unverified** means the CLI could not confirm the state. Check connectivity before signing in again.
+- **T3 Connect** shows the last check and a troubleshooting hint when T3 reports a known failure. SSH works independently.
+- **SSH & SFTP** shows the public host fingerprint and number of accepted keys. Enter your LAN address and mapped host port under **Desktop SSH configuration** to copy a client entry. These fields only edit the example.
+- **First project & terminal commands** collapses after T3 Connect is reachable and Codex is signed in. Expand it to copy individual commands. If clipboard access is blocked, copy the selected text manually.
+
 ## Run a project
 
 Clone the project in that terminal. Substitute the repository name you want.
@@ -33,7 +43,7 @@ Add the cloned folder as its own project on the new machine. Start a small threa
 SSH and SFTP use the same `coder` account and project files as T3. The default host port is **2222**. The server starts only when a valid list of public keys is configured. Keep the port on a trusted network. A key grants shell access to all projects and credentials in this app.
 
 1. In the app’s **Configuration**, add your OpenSSH **public** key to **SSH public keys**. Use one line per key from a `.pub` file. Leave the private key on your computer. Save and restart the app when it is idle.
-2. In the app log, find the ED25519 host fingerprint. In `%USERPROFILE%\\.ssh\\config`, add an alias with your HA address and key path. This matters because T3 passes the alias to IntelliJ without a separate port.
+2. Find the ED25519 host fingerprint in the app log or under **SSH & SFTP**. In `%USERPROFILE%\\.ssh\\config`, add an alias with your HA address and key path. This matters because T3 passes the alias to IntelliJ without a separate port.
 
 ```sshconfig
 Host ha-t3
@@ -85,7 +95,7 @@ The private home at `/data/home` includes projects, provider logins, T3 history 
 - **Unlinked** means the local server is ready for account setup. If approval expires, start a new sign-in.
 - **Connecting** means the link exists while T3 checks the tunnel. Check outbound connectivity, the account’s host limit and [T3 Connect troubleshooting](https://t3.codes/docs/remote-access). No router port forwarding is required.
 - To disconnect, choose **Unlink and sign out**. Check your T3 account for any remaining registration. This leaves projects and independent provider credentials intact. Run `codex logout` and `gh auth logout` in the remote terminal first if you also want to remove those logins.
-- If the server stops, check free disk space and restart this app. An app restart can interrupt work. Before a major change, save project work and back up the app. Avoid forcing an older T3 binary onto a newer database.
+- If the launcher exits unexpectedly, the app retries after 5, 15 and 60 seconds. Five minutes of stable operation resets the retry count. A recovery can interrupt running work. If retries run out, check free disk space and the app log, then restart this app. An app restart can interrupt work. Before a major change, save project work and back up the app. Avoid forcing an older T3 binary onto a newer database.
 - If a provider reports a sandbox limitation, keep Protection mode on. Review the thread’s permission requirements and use a separate machine for work requiring host privileges.
 
 This app shares host resources and can reach network services. It has no Docker socket, host SSH service or HA API permission.

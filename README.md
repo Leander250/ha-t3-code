@@ -12,7 +12,7 @@ Install **T3 Code**, keep Protection mode enabled, start the app and choose **Op
 
 ## How it works
 
-The app uses Home Assistant ingress for setup and status. T3 listens on loopback inside the container. T3 Connect makes the environment accessible to signed-in clients through an outbound managed tunnel. [Key-only SSH and SFTP](t3_code/DOCS.md#open-a-remote-project-from-windows) use port 2222 by default. The SSH server stays off until you supply a public key. The app requests no HA API, host network or Docker socket.
+Open the [dashboard](t3_code/DOCS.md#dashboard) through Home Assistant ingress to check resource usage, connections, provider sign-ins and SSH settings. T3 listens on loopback inside the container. T3 Connect makes the environment accessible to signed-in clients through an outbound managed tunnel. [Key-only SSH and SFTP](t3_code/DOCS.md#open-a-remote-project-from-windows) use port 2222 by default. The SSH server stays off until you supply a public key. The app requests no HA API, host network or Docker socket.
 
 [Read-only access to Home Assistant files](t3_code/DOCS.md#read-home-assistant-configuration-files) is off by default. Supervisor always mounts the configuration folder read-only. The app blocks the coding user from opening it until you enable access and restart the app. Protection mode stays on.
 

@@ -1,5 +1,5 @@
 name: T3 Code
-version: "0.3.0"
+version: "0.4.0"
 slug: t3_code
 description: Run a private coding environment with T3 Connect and Codex
 url: https://github.com/Leander250/ha-t3-code
