@@ -3,6 +3,8 @@ set -eu
 umask 077
 # /data itself and options.json stay owned by root.
 mkdir -p /data/home
+chgrp coder /data
+chmod g+x /data
 chown -h coder:coder /data/home
 cd /data/home
 exec setpriv --reuid=coder --regid=coder --clear-groups --no-new-privs \
