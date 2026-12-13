@@ -111,6 +111,8 @@ Home Assistant updates the container and its remaining tools. On startup, the bu
 
 The private home at `/data/home` includes projects, provider logins, T3 history and downloaded runtimes. Protect backups like credentials and allow space for repositories and build artifacts. Push important commits separately. Removing the app can remove all local data.
 
+Restore the app data on the same CPU architecture. A volume created on amd64 can contain a T3 executable that fails to launch on ARM64. For a move between architectures, start with a fresh app installation, transfer your projects separately and reinstall providers through T3 Code. Keep the original backup for history and credentials.
+
 ### Upgrading from 0.4.0 or earlier
 
 Version 0.5.0 leaves installed providers, credentials and projects in place. The app stops maintaining the old `~/.local/bin/codex` shortcut. A later T3 update can leave that shortcut pointing to an older or removed version. Check **Settings → Providers** for the selected environment before reinstalling anything.

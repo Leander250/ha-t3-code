@@ -49,4 +49,6 @@ Starte einen kurzen Testauftrag. Prüfe vor unbeaufsichtigten Aufträgen die Ber
 
 **Home-Assistant-Konfigurationsdateien lesen** ist standardmäßig deaktiviert. Nach Aktivierung und Neustart können T3, Agenten und SSH-/SFTP-Nutzer unter `/ha/config` auch lesbare Zugangsdaten einsehen. Der Zugriff ist schreibgeschützt. Deaktiviere die Option und starte die App erneut, um den Zugriff zu entziehen. Bereits angelegte Kopien bleiben erhalten.
 
+Stelle App-Daten auf derselben Prozessorarchitektur wieder her. Beim Wechsel von amd64 zu ARM64 kann die gespeicherte T3-Datei nicht ausführbar sein. Installiere die App auf dem neuen System frisch, übertrage deine Projekte separat und installiere die Anbieter über T3 Code neu. Bewahre die ursprüngliche Sicherung für Verlauf und Zugangsdaten auf.
+
 Beende vor einem Update laufende Aufträge und sichere die App. Bei einem Wechsel von Version 0.4.0 oder älter beachte die [Hinweise zur Codex-Installation](DOCS.md#upgrading-from-040-or-earlier).
