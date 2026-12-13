@@ -78,6 +78,8 @@ for i in {1..20}; do
     .ssh == {state:"running",keys:1,fingerprint:$fp} and
     .accounts == {github:"signed-out"} and
     (.versions.app | test("^[0-9]")) and .versions.bundled == .versions.t3 and .health == "healthy" and (.versions.t3 | test("^[0-9]")) and
+    .history.restarts == 0 and .history.disconnects == 0 and .history.uptime >= 0 and
+    .resources.runtimes > 0 and .resources.providers == 0 and .resources.caches >= 0 and
     .resources.memory > 0 and .resources.available > 0 and
     (.resources.cpu | type == "number") and (.resources.workspace | type == "number") and
     .status == "offline" and .checkedAt > 0 and .attempts == 0
@@ -108,6 +110,7 @@ wait_health unresponsive
 test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$base/restart")" = 403
 test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'X-T3-Setup: 1' "$base/restart")" = 202
 wait_health healthy
+curl -fsS "$base/status" | jq -e '.history.restarts == 1' >/dev/null
 EOF
 test "$sshd" = "$(docker exec "$id" cat /run/sshd.pid)"
 remote 'test ! -r /ha/config/configuration.yaml'

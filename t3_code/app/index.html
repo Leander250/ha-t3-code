@@ -22,13 +22,26 @@
       <div><dt>App memory</dt><dd id="memory">—</dd></div>
       <div><dt>Free disk</dt><dd id="available">—</dd></div>
       <div><dt>Projects</dt><dd id="workspace">—</dd></div>
+      <div><dt>T3 runtimes</dt><dd id="runtimes">—</dd></div>
+      <div><dt>Providers</dt><dd id="providers">—</dd></div>
+      <div><dt>Caches</dt><dd id="caches">—</dd></div>
+      <div><dt>App uptime</dt><dd id="uptime">—</dd></div>
     </dl>
     <p id="disk-warning" role="alert"></p>
-    <small>100% CPU equals one core. Project size refreshes every five minutes.</small>
+    <small>100% CPU equals one core. Storage estimates refresh every five minutes.</small>
   </section>
   <section>
     <h2>Local T3 server <span id="health">Checking…</span></h2>
     <p id="recovery" role="alert"></p>
+    <details>
+      <summary>Connection history since app start</summary>
+      <dl class="rows">
+        <div><dt>Last successful check</dt><dd id="success">—</dd></div>
+        <div><dt>Last disconnect</dt><dd id="disconnect">—</dd></div>
+        <div><dt>Disconnects</dt><dd id="disconnects">—</dd></div>
+        <div><dt>Launcher restarts</dt><dd id="restarts">—</dd></div>
+      </dl>
+    </details>
     <button id="restart" class="secondary" hidden>Restart T3</button>
     <details>
       <summary>Diagnostics</summary>

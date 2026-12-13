@@ -8,6 +8,7 @@ test('dashboard warns on low disk and exports only public diagnostic fields', as
   const data = {
     versions: { app: '0.6.0', bundled: '1.0.0', t3: '1.1.0' }, architecture: 'arm64',
     health: 'unresponsive', running: true, attempts: 1, status: 'connected',
+    history: { uptime: 3660, disconnects: 0, restarts: 2 },
     resources: { available: 1024, memory: 1234, cpu: 5, workspace: 100 },
     ssh: { state: 'running', fingerprint: 'private' }, accounts: { github: 'private' },
     challenge: { url: 'https://private', code: 'private' }, error: 'private', detail: 'private'
@@ -22,6 +23,8 @@ test('dashboard warns on low disk and exports only public diagnostic fields', as
     setTimeout: callback => { poll = callback; }
   });
   await new Promise(resolve => setImmediate(resolve));
+  assert.equal(elements.uptime.textContent, '1 h 1 min');
+  assert.equal(elements.restarts.textContent, 2);
   assert.match(elements['disk-warning'].textContent, /2 GiB/);
   assert.equal(elements.badge.textContent, 'Unresponsive');
   assert.equal(elements.restart.hidden, false);

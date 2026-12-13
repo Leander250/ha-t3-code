@@ -69,6 +69,9 @@ try {
     }
   } else {
     assert.deepEqual(installed, [instanceId]);
+    const { storage } = await import('/opt/app/resources.mjs');
+    const { providers: bytes } = await storage(process.env.HOME);
+    assert.ok(bytes > 1024 ** 2, instanceId + ' missing from storage breakdown');
     console.log(instanceId, 'detected after container replacement');
   }
 } finally {

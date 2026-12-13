@@ -6,9 +6,10 @@ import fs from 'node:fs';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { promisify } from 'node:util';
-import { allowed, diagnostic, phase, prompt } from './connect.mjs';
+import { allowed, connectionHistory, diagnostic, phase, prompt } from './connect.mjs';
 import { prepare } from './runtime.mjs';
 
+const history = connectionHistory();
 const home = process.env.HOME;
 const app = fs.readFileSync('/opt/config.yaml', 'utf8').match(/^version: "([\d.]+)"/m)[1];
 const bundled = fs.readFileSync('/opt/seed/t3/.install-complete', 'utf8').trim();
@@ -35,6 +36,7 @@ async function refresh() {
       const { stdout } = await promisify(execFile)(cli, [...args, 'status', '--json'], { timeout: 15000 });
       const state = JSON.parse(stdout);
       status = phase(state);
+      history.observe(status);
       detail = diagnostic(state);
     } catch { status = 'unknown'; }
     finally { checkedAt = Date.now(); reading = null; }
@@ -50,6 +52,7 @@ const launcher = supervise(() => {
   // A killed launcher can leave its server holding the port and runtime lock.
   // Give each launcher its own process group, separate from SSH and ingress.
   const child = spawn(cli, ['__service-launcher'], { stdio: 'ignore', detached: true });
+  child.once('spawn', history.launched);
   let timer, closed = false, misses = 0;
   async function probe() {
     try {
@@ -152,7 +155,7 @@ const server = http.createServer((req, res) => {
     return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
       status, detail, checkedAt, versions, architecture: process.arch,
       health: service.running ? health : 'stopped', ...service, busy, challenge, error,
-      accounts: accounts(), resources: resources(),
+      history: history.snapshot(), accounts: accounts(), resources: resources(),
       ssh: sshStatus(), haConfig: process.env.HA_CONFIG_ACCESS ?? 'off'
     }));
   }

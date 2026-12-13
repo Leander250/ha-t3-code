@@ -1,4 +1,4 @@
-import { readFile, statfs } from 'node:fs/promises';
+import { lstat, readFile, statfs } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -36,12 +36,40 @@ const available = cached(async () => {
   const { bavail, bsize } = await statfs('/data/home');
   return bavail * bsize;
 }, 10000);
-const workspace = cached(async () => {
-  const { stdout } = await promisify(execFile)('/usr/bin/du',
-    ['-sx', '--block-size=1', '/data/home/projects'], { timeout: 30000, maxBuffer: 4096 });
-  return Number(stdout.split(/\s/)[0]);
-}, 300000);
+// One pass lets du deduplicate hard links across the selected paths. Missing
+// provider directories are normal. Never follow shortcuts into other projects.
+const groups = {
+  workspace: ['projects'],
+  runtimes: ['.t3/runtime'],
+  providers: ['.t3/tools', '.codex/packages', '.local/share/claude', '.local/bin/agy'],
+  caches: ['.cache', '.t3/caches', '.npm/_cacache']
+};
 
+export async function storage(home) {
+  const paths = Object.values(groups).flat();
+  const present = [];
+  for (const dir of paths) {
+    try {
+      if (!(await lstat(home + '/' + dir)).isSymbolicLink()) present.push(dir);
+    } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
+  const sizes = new Map();
+  if (present.length) {
+    const { stdout } = await promisify(execFile)('/usr/bin/du',
+      ['-sx', '--block-size=1', '--', ...present], { cwd: home, timeout: 30000, maxBuffer: 4096 });
+    for (const line of stdout.trim().split('\n')) {
+      const [bytes, dir] = line.split('\t');
+      sizes.set(dir, Number(bytes));
+    }
+  }
+  return Object.fromEntries(Object.entries(groups).map(([name, dirs]) =>
+    [name, dirs.reduce((total, dir) => total + (sizes.get(dir) ?? 0), 0)]));
+}
+
+const disk = cached(() => storage('/data/home'), 300000);
 export function resources() {
-  return { cpu: cpu(), memory: memory(), available: available(), workspace: workspace() };
+  const sample = disk();
+  return { cpu: cpu(), memory: memory(), available: available(),
+    workspace: sample?.workspace ?? null, runtimes: sample?.runtimes ?? null,
+    providers: sample?.providers ?? null, caches: sample?.caches ?? null };
 }

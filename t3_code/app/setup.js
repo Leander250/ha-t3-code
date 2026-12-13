@@ -18,9 +18,15 @@ function bytes(n) {
   return Number((n / 1024 ** unit).toFixed(1)) + ' ' + ['B', 'KiB', 'MiB', 'GiB', 'TiB'][unit];
 }
 
-function dashboard({ resources, accounts, ssh, checkedAt, status }) {
+function dashboard({ resources, accounts, ssh, checkedAt, history }) {
   el('cpu').textContent = Number.isFinite(resources.cpu) ? resources.cpu + '%' : '—';
-  for (const id of ['memory', 'available', 'workspace']) el(id).textContent = bytes(resources[id]);
+  for (const id of ['memory', 'available', 'workspace', 'runtimes', 'providers', 'caches']) el(id).textContent = bytes(resources[id]);
+  const { uptime, lastSuccess, lastDisconnect, disconnects, restarts } = history;
+  el('uptime').textContent = Math.floor(uptime / 3600) + ' h ' + Math.floor(uptime / 60) % 60 + ' min';
+  el('success').textContent = lastSuccess ? new Date(lastSuccess).toLocaleString() : '—';
+  el('disconnect').textContent = lastDisconnect ? new Date(lastDisconnect).toLocaleString() : '—';
+  el('disconnects').textContent = disconnects;
+  el('restarts').textContent = restarts;
   el('github').textContent = labels[accounts.github] ?? 'Unverified';
   el('github').dataset.ok = accounts.github === 'signed-in';
   el('checked').textContent = checkedAt ? 'Last checked ' + new Date(checkedAt).toLocaleTimeString() : '';

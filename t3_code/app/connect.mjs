@@ -41,3 +41,24 @@ export function allowed(request) {
     (request.method === 'GET' ||
       (request.method === 'POST' && request.headers['x-t3-setup'] === '1'));
 }
+
+// Keep only counters and timestamps for this app session, never account data.
+export function connectionHistory() {
+  let connected = false, starts = 0;
+  const stats = { lastSuccess: null, lastDisconnect: null, disconnects: 0 };
+  return {
+    launched() { starts++; },
+    observe(status, now = Date.now()) {
+      if (status === 'unknown' || status === 'starting') return;
+      if (status === 'connected') stats.lastSuccess = now;
+      else if (connected) {
+        stats.disconnects++;
+        stats.lastDisconnect = now;
+      }
+      connected = status === 'connected';
+    },
+    snapshot() {
+      return { ...stats, uptime: Math.floor(process.uptime()), restarts: Math.max(0, starts - 1) };
+    }
+  };
+}

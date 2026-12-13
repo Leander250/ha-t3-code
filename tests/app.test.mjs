@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { allowed, diagnostic, prompt, phase } from '../t3_code/app/connect.mjs';
+import { allowed, connectionHistory, diagnostic, prompt, phase } from '../t3_code/app/connect.mjs';
 import { newer } from '../t3_code/app/runtime.mjs';
 
 test('only Supervisor requests can read state or submit an intentional action', () => {
@@ -49,4 +49,22 @@ test('seed a fresh install and preserve newer or prerelease selections', () => {
   assert.ok(!newer('0.1.16', '0.1.20'));
   assert.ok(!newer('0.1.16', '0.1.16'));
   assert.ok(!newer('0.1.16', '0.2.0-nightly.1'));
+});
+
+test('count observed disconnects once and exclude the first launcher start', () => {
+  const history = connectionHistory();
+  history.launched();
+  history.observe('offline', 1);
+  history.observe('connected', 2);
+  history.observe('unknown', 3);
+  assert.equal(history.snapshot().disconnects, 0);
+  history.observe('connecting', 4);
+  history.observe('offline', 5);
+  history.observe('connected', 6);
+  history.launched();
+  const stats = history.snapshot();
+  assert.equal(stats.lastDisconnect, 4);
+  assert.equal(stats.lastSuccess, 6);
+  assert.equal(stats.disconnects, 1);
+  assert.equal(stats.restarts, 1);
 });
