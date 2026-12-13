@@ -154,3 +154,61 @@ status unavailable
 blocked
 docker exec "$supervisor" sh -ec 'test "$(cat /fixture/configuration.yaml)" = example && test ! -e /fixture/new'
 echo "Home Assistant configuration access checks passed."
+
+# Stub only the disposable CLI after boot. No account or outbound link required.
+docker exec -i "$id" bash -se <<'EOF'
+set -eu
+binary=$(readlink /data/home/.local/bin/t3)
+cat >"$binary.test" <<'CLI'
+#!/bin/sh
+case "$1 $2" in
+  'connect status')
+    if test -f /tmp/linked; then
+      echo '{"desired":true,"linked":true,"reachability":{"status":"reachable"}}'
+    else
+      echo '{"desired":false}'
+    fi ;;
+  'connect link')
+    printf 'Open on any device: https://accounts.t3.codes/approve\nCode: ABC-D\n'
+    exec sleep 60 ;;
+  'connect logout') rm /tmp/linked ;;
+  *) exit 1 ;;
+esac
+CLI
+chmod 755 "$binary.test"
+mv "$binary.test" "$binary"
+EOF
+docker exec -i "$supervisor" bash -se <<'EOF'
+set -euo pipefail
+base=http://172.30.32.3:8099
+post() {
+  test "$(curl -sS -X POST -H 'X-T3-Setup: 1' -o /dev/null -w '%{http_code}' "$base/$1")" = "$2"
+}
+wait_status() {
+  for i in {1..30}; do
+    if curl -fsS "$base/status" | jq -e "$1" >/dev/null; then return; fi
+    sleep 0.5
+  done
+  echo "Timed out waiting for $1"
+  exit 1
+}
+post cancel 409
+post link 202
+wait_status '.busy == "link" and .challenge.code == "ABC-D" and .remainingMs > 0 and .remainingMs <= 900000'
+post restart 409
+post cancel 202
+wait_status '.busy == null and .remainingMs == null and .challenge == null and .error == null'
+EOF
+docker exec -u coder "$id" touch /tmp/linked
+docker exec -i "$supervisor" bash -se <<'EOF'
+set -euo pipefail
+base=http://172.30.32.3:8099
+curl -fsS -X POST -H 'X-T3-Setup: 1' "$base/refresh"
+curl -fsS "$base/status" | jq -e '.status == "connected" and .history.lastSuccess > 0'
+curl -fsS -X POST -H 'X-T3-Setup: 1' "$base/unlink"
+for i in {1..30}; do
+  if curl -fsS "$base/status" | jq -e '.status == "offline" and .busy == null and .history.disconnects == 1'; then exit 0; fi
+  sleep 0.5
+done
+exit 1
+EOF

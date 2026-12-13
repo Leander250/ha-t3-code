@@ -22,7 +22,8 @@ const assets = new Map([
   ['/setup.js', ['text/javascript', 'setup.js']],
   ['/style.css', ['text/css', 'style.css']]
 ]);
-let login, busy, challenge, error, stopping;
+const signInMs = 15 * 60 * 1000;
+let login, busy, challenge, error, stopping, cancelled, expiresAt;
 let status = 'starting';
 let reading, detail, checkedAt;
 
@@ -79,6 +80,7 @@ const launcher = supervise(() => {
 
 async function change(action) {
   busy = action;
+  cancelled = false;
   error = challenge = null;
   try {
     if (action === 'restart') {
@@ -88,18 +90,22 @@ async function change(action) {
     }
     await refresh();
     if (action === 'link') {
+      if (cancelled || stopping) return;
       if (!['offline', 'revoked'].includes(status)) throw Error();
       const child = spawn(cli, [...args, 'link', '--headless'], {
-        stdio: ['ignore', 'pipe', 'ignore'], timeout: 15 * 60 * 1000
+        stdio: ['ignore', 'pipe', 'ignore'], timeout: signInMs, killSignal: 'SIGKILL'
       });
       login = child;
+      expiresAt = Date.now() + signInMs;
       let output = '';
       child.stdout.setEncoding('utf8').on('data', data => {
+        if (cancelled) return;
         output = (output + data).slice(-8192);
         try { challenge = prompt(output); } catch { challenge = null; }
       });
       const [code] = await once(child, 'close');
-      challenge = null;
+      challenge = login = expiresAt = null;
+      if (cancelled) return;
       if (code !== 0) throw Error();
       await refresh();
       if (!['provisioning', 'connecting', 'connected'].includes(status)) throw Error();
@@ -111,12 +117,14 @@ async function change(action) {
       if (status !== 'offline') throw Error();
     }
   } catch {
+    if (cancelled) return;
     error = action === 'restart' ? 'Cannot restart T3. Check storage and the app log.'
       : action === 'link' ? 'Sign-in failed or expired. Check your connection and try again.'
       : 'Sign-out could not be confirmed. Check your T3 Connect account and revoke access there if necessary.';
   } finally {
-    login = challenge = busy = null;
+    login = challenge = expiresAt = null;
     await refresh();
+    busy = null;
   }
 }
 
@@ -155,9 +163,22 @@ const server = http.createServer((req, res) => {
     return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
       status, detail, checkedAt, versions, architecture: process.arch,
       health: service.running ? health : 'stopped', ...service, busy, challenge, error,
+      remainingMs: expiresAt ? Math.max(0, expiresAt - Date.now()) : null,
       history: history.snapshot(), accounts: accounts(), resources: resources(),
       ssh: sshStatus(), haConfig: process.env.HA_CONFIG_ACCESS ?? 'off'
     }));
+  }
+  if (req.method === 'POST' && req.url === '/cancel') {
+    if (busy !== 'link' || !login || cancelled) return res.writeHead(409).end();
+    cancelled = true;
+    challenge = expiresAt = null;
+    login.kill('SIGKILL');
+    return res.writeHead(202).end();
+  }
+  if (req.method === 'POST' && req.url === '/refresh') {
+    if (busy || stopping) return res.writeHead(409).end();
+    void refresh().then(() => res.writeHead(204).end());
+    return;
   }
   if (req.method === 'POST' && ['/link', '/unlink', '/restart'].includes(req.url)) {
     if (busy || stopping) return res.writeHead(409).end();
@@ -178,5 +199,5 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 }
 launcher.start();
 server.listen(8099, '0.0.0.0', () => console.log('Setup ready through Home Assistant ingress.'));
-setTimeout(refresh, 3000);
+setTimeout(() => { if (!busy) void refresh(); }, 3000);
 setInterval(() => { if (!busy) void refresh(); }, 30000);

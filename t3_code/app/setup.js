@@ -10,7 +10,20 @@ const messages = {
 };
 
 const labels = { 'signed-in': 'Signed in', 'signed-out': 'Signed out', checking: 'Checking…' };
-let sending = false;
+let sending = false, deadline, timer, activeFlow, generation = 0;
+let lastActivity = Date.now();
+
+function countdown() {
+  const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  el('countdown').textContent = deadline
+    ? 'Sign-in time remaining ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0') : '';
+  if (deadline && !seconds) {
+    el('approval').hidden = true;
+    el('signin').removeAttribute('href');
+    el('code').textContent = '';
+  }
+}
+setInterval(countdown, 1000);
 
 function bytes(n) {
   if (!Number.isFinite(n)) return '—';
@@ -73,12 +86,17 @@ for (const button of document.querySelectorAll('[data-copy]')) {
   };
 }
 
-async function render() {
-  const response = await fetch('status', { cache: 'no-store' });
+async function render(request) {
+  const response = await fetch('status', { cache: 'no-store', signal: AbortSignal.timeout(10000) });
   if (!response.ok) throw Error();
   const data = await response.json();
+  if (generation !== request) return;
   const { status, detail, challenge, busy, error, running, retryAt, versions, health, haConfig } = data;
   dashboard(data);
+  activeFlow = busy || retryAt || ['starting', 'connecting', 'provisioning'].includes(status);
+  deadline = data.remainingMs == null ? null : Date.now() + data.remainingMs;
+  el('cancel').hidden = busy !== 'link' || !deadline;
+  el('refresh').hidden = Boolean(busy);
   const local = { healthy: 'Responding', checking: 'Checking…', unresponsive: 'Unresponsive', stopped: 'Stopped' };
   el('health').textContent = local[health];
   el('health').dataset.ok = health === 'healthy';
@@ -104,6 +122,7 @@ async function render() {
   el('code').textContent = challenge?.code ?? '';
   if (challenge) el('signin').href = challenge.url;
   else el('signin').removeAttribute('href');
+  countdown();
   el('error').textContent = error || '';
   el('ha-config').textContent = haConfig === 'read-only'
     ? 'Read-only access is on. T3, agents and SSH/SFTP users can read /ha/config, including any readable secrets.'
@@ -125,25 +144,56 @@ function failed() {
   el('badge').textContent = 'Unavailable';
   el('badge').dataset.ok = false;
   el('message').textContent = 'Cannot refresh the dashboard. Displayed values may be stale.';
+  deadline = null;
+  countdown();
+  el('code').textContent = '';
+  el('signin').removeAttribute('href');
+  el('cancel').hidden = true;
+  el('refresh').hidden = false;
   el('restart').hidden = el('approval').hidden = el('link').hidden = el('unlink').hidden = true;
   el('error').textContent = 'Setup unavailable. Reopen this page from Home Assistant.';
 }
-for (const name of ['link', 'unlink', 'restart']) {
+for (const name of ['link', 'unlink', 'restart', 'cancel', 'refresh']) {
   el(name).onclick = async () => {
     if (sending || (name === 'unlink' && !confirm('Disconnect all T3 Connect clients and sign out? Project files and provider logins will stay here.'))) return;
     if (name === 'restart' && !confirm('Restart T3? This can interrupt jobs and disconnect clients. SSH stays running.')) return;
     sending = true;
-    el(name).hidden = true;
+    generation++;
+    clearTimeout(timer);
+    el(name).disabled = true;
+    let ok = false;
     try {
-      const response = await fetch(name, { method: 'POST', headers: { 'X-T3-Setup': '1' } });
-      if (!response.ok) throw Error();
-      await render();
-    } catch { failed(); }
-    finally { sending = false; }
+      const response = await fetch(name, {
+        method: 'POST', headers: { 'X-T3-Setup': '1' }, signal: AbortSignal.timeout(20000)
+      });
+      ok = response.ok || response.status === 409;
+    } catch { /* Refresh the actual state before reporting a failed request. */ }
+    finally {
+      sending = false;
+      el(name).disabled = false;
+    }
+    await poll();
+    if (!ok) el('error').textContent = 'Request failed. Check the current status before retrying.';
   };
 }
+
 async function poll() {
-  try { await render(); } catch { failed(); }
-  setTimeout(poll, 2500);
+  clearTimeout(timer);
+  if (sending || document.hidden) return;
+  const request = ++generation;
+  try { await render(request); } catch { if (request === generation) failed(); }
+  if (request !== generation || document.hidden) return;
+  const idle = Date.now() - lastActivity >= 60000;
+  timer = setTimeout(poll, activeFlow ? 1500 : idle ? 15000 : 2500);
 }
-poll();
+function resume() {
+  const idle = Date.now() - lastActivity >= 60000;
+  lastActivity = Date.now();
+  if (idle) void poll();
+}
+for (const event of ['pointerdown', 'keydown', 'scroll']) document.addEventListener(event, resume);
+document.addEventListener('visibilitychange', () => {
+  lastActivity = Date.now();
+  void poll();
+});
+void poll();

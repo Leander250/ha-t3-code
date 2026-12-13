@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
-test('dashboard warns on low disk and exports only public diagnostic fields', async () => {
+async function fixture() {
   const elements = {};
   const data = {
     versions: { app: '0.6.0', bundled: '1.0.0', t3: '1.1.0' }, architecture: 'arm64',
@@ -13,16 +13,36 @@ test('dashboard warns on low disk and exports only public diagnostic fields', as
     ssh: { state: 'running', fingerprint: 'private' }, accounts: { github: 'private' },
     challenge: { url: 'https://private', code: 'private' }, error: 'private', detail: 'private'
   };
-  let poll;
+  let poll, delay, tick, now = 100000, fail = false, approve = true;
+  const events = {}, calls = [];
+  const document = {
+    addEventListener: (name, handler) => { events[name] = handler; },
+    getElementById: id => elements[id] ??= { dataset: {}, value: '', removeAttribute(key) { delete this[key]; } },
+    querySelector: () => ({}), querySelectorAll: () => []
+  };
   runInNewContext(readFileSync(new URL('../t3_code/app/setup.js', import.meta.url), 'utf8'), {
-    document: {
-      getElementById: id => elements[id] ??= { dataset: {}, value: '' },
-      querySelector: () => ({}), querySelectorAll: () => []
+    document, AbortSignal, Date: class extends Date { static now() { return now; } },
+    confirm: () => approve,
+    fetch: async (name, options) => {
+      calls.push(name);
+      if (fail) throw Error();
+      if (name !== 'status') {
+        assert.equal(options.method, 'POST');
+        assert.equal(options.headers['X-T3-Setup'], '1');
+      }
+      return { ok: true, json: async () => data };
     },
-    fetch: async () => ({ ok: true, json: async () => data }),
-    setTimeout: callback => { poll = callback; }
+    setInterval: callback => { tick = callback; },
+    clearTimeout() {},
+    setTimeout: (callback, ms) => { poll = callback; delay = ms; }
   });
   await new Promise(resolve => setImmediate(resolve));
+  return { elements, data, poll, calls, document, events, delay: () => delay,
+    advance(ms) { now += ms; tick(); }, fail(value) { fail = value; }, approve(value) { approve = value; } };
+}
+
+test('dashboard warns on low disk and exports only public diagnostic fields', async () => {
+  const { elements, data, poll } = await fixture();
   assert.equal(elements.uptime.textContent, '1 h 1 min');
   assert.equal(elements.restarts.textContent, 2);
   assert.match(elements['disk-warning'].textContent, /2 GiB/);
@@ -36,4 +56,63 @@ test('dashboard warns on low disk and exports only public diagnostic fields', as
   await poll();
   assert.equal(elements['disk-warning'].textContent, '');
   assert.equal(elements.badge.textContent, 'Connected');
+});
+
+test('linking, cancellation, expiry and sign-out update the controls immediately', async () => {
+  const { elements, data, calls, poll, advance, approve } = await fixture();
+  Object.assign(data, { health: 'healthy', status: 'offline', challenge: null });
+  await poll();
+  assert.equal(elements.link.hidden, false);
+  Object.assign(data, { busy: 'link', remainingMs: 61000, challenge: { url: 'https://t3.codes', code: 'ABC' } });
+  await elements.link.onclick();
+  assert.deepEqual(calls.slice(-2), ['link', 'status']);
+  assert.equal(elements.cancel.hidden, false);
+  assert.match(elements.countdown.textContent, /1:01/);
+  assert.equal(elements.code.textContent, 'ABC');
+  advance(61000);
+  assert.equal(elements.approval.hidden, true);
+  assert.equal(elements.signin.href, undefined);
+  Object.assign(data, { busy: null, remainingMs: null, challenge: null });
+  await elements.cancel.onclick();
+  assert.deepEqual(calls.slice(-2), ['cancel', 'status']);
+  assert.equal(elements.cancel.hidden, true);
+  data.status = 'connected';
+  await elements.refresh.onclick();
+  assert.deepEqual(calls.slice(-2), ['refresh', 'status']);
+  assert.equal(elements.unlink.hidden, false);
+  approve(false);
+  await elements.unlink.onclick();
+  assert.ok(!calls.includes('unlink'));
+  approve(true);
+  data.status = 'offline';
+  await elements.unlink.onclick();
+  assert.deepEqual(calls.slice(-2), ['unlink', 'status']);
+  assert.equal(elements.unlink.hidden, true);
+});
+
+test('polling slows when idle, pauses when hidden and recovers after failure', async () => {
+  const { elements, data, poll, calls, document, events, advance, delay, fail } = await fixture();
+  assert.equal(delay(), 2500);
+  advance(60001);
+  await poll();
+  assert.equal(delay(), 15000);
+  data.busy = 'link';
+  await poll();
+  assert.equal(delay(), 1500);
+  document.hidden = true;
+  const count = calls.length;
+  await poll();
+  assert.equal(calls.length, count);
+  document.hidden = false;
+  fail(true);
+  events.visibilitychange();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(elements.badge.textContent, 'Unavailable');
+  assert.equal(elements.code.textContent, '');
+  assert.equal(elements.restart.hidden, true);
+  fail(false);
+  data.busy = null;
+  await poll();
+  assert.equal(elements.restart.hidden, false);
+  assert.equal(delay(), 2500);
 });
