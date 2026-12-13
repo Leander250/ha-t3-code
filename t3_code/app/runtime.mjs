@@ -1,5 +1,22 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+
+const version = value => typeof value === 'string' && /^\d+\.\d+\.\d+[\w.+-]*$/.test(value);
+
+function complete(dir, expected) {
+  try {
+    const binary = fs.statSync(dir + '/t3');
+    fs.accessSync(dir + '/t3', fs.constants.X_OK);
+    return binary.isFile() && binary.size > 0 &&
+      fs.readFileSync(dir + '/.install-complete', 'utf8').trim() === expected;
+  } catch { return false; }
+}
+
+function quarantine(file) {
+  fs.renameSync(file, file + '.damaged-' + randomUUID());
+  console.warn('Saved damaged T3 runtime data. Restoring bundled T3.');
+}
 
 function read(file) {
   return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
@@ -17,10 +34,14 @@ export function newer(bundle, installed) {
 }
 
 function install(source, dest) {
-  if (fs.existsSync(dest)) return;
   const temp = fs.mkdtempSync(path.dirname(dest) + '/.seed-');
-  fs.cpSync(source, temp, { recursive: true });
-  fs.renameSync(temp, dest);
+  try {
+    fs.cpSync(source, temp, { recursive: true });
+    if (fs.lstatSync(dest, { throwIfNoEntry: false })) quarantine(dest);
+    fs.renameSync(temp, dest);
+  } finally {
+    fs.rmSync(temp, { recursive: true, force: true });
+  }
 }
 
 // Use T3's own managed installation layout so its remote updater owns later changes.
@@ -33,16 +54,33 @@ export function prepare(home, seed = '/opt/seed') {
     fs.mkdirSync(dir, { recursive: true });
   }
   const statePath = runtime + '/service-state.json';
-  const state = read(statePath);
   const t3 = fs.readFileSync(seed + '/t3/.install-complete', 'utf8').trim();
-  if (state.update?.status !== 'pending' && newer(t3, state.activeVersion)) {
-    install(seed + '/t3', versions + '/' + t3);
-    if (state.activeVersion) replace(statePath, { protocol: state.protocol, activeVersion: t3 });
+  if (!version(t3) || !complete(seed + '/t3', t3)) throw Error('Invalid image runtime');
+  let state;
+  if (fs.existsSync(statePath)) {
+    try { state = read(statePath); }
+    catch (error) { if (!(error instanceof SyntaxError)) throw error; }
+    if (!version(state?.activeVersion) || !Number.isInteger(state.protocol)) {
+      quarantine(statePath);
+      state = null;
+    }
+  }
+  const active = state?.activeVersion;
+  const usable = active && complete(versions + '/' + active, active);
+  const upgrade = state?.update?.status !== 'pending' && newer(t3, active);
+  if (!usable || upgrade) {
+    if (!complete(versions + '/' + t3, t3)) install(seed + '/t3', versions + '/' + t3);
+    if (state && active !== t3) {
+      if (usable) replace(statePath, { protocol: state.protocol, activeVersion: t3 });
+      else quarantine(statePath);
+    }
   }
   const link = bin + '/t3';
   function sync() {
-    const target = versions + '/' + (read(statePath).activeVersion || t3) + '/t3';
-    if (fs.existsSync(link) && fs.realpathSync(link) === target) return;
+    const current = read(statePath).activeVersion ?? t3;
+    if (!version(current)) throw Error('Invalid T3 runtime version');
+    const target = versions + '/' + current + '/t3';
+    if (fs.existsSync(link) && fs.realpathSync(link) === path.resolve(target)) return;
     fs.rmSync(link + '.new', { force: true });
     fs.symlinkSync(target, link + '.new');
     fs.renameSync(link + '.new', link);

@@ -14,7 +14,7 @@ function fixture(t) {
   fs.mkdirSync(seed + '/t3', { recursive: true });
   function bundle(version) {
     fs.writeFileSync(seed + '/t3/.install-complete', version);
-    fs.writeFileSync(seed + '/t3/t3', version);
+    fs.writeFileSync(seed + '/t3/t3', version, { mode: 0o755 });
   }
   function select(version, update) {
     fs.writeFileSync(runtime + '/service-state.json', JSON.stringify({
@@ -74,4 +74,34 @@ test('a pending launcher handoff takes precedence over a new bundle', t => {
   bundle('1.2.0');
   prepare(home, seed);
   check('1.0.0');
+});
+
+test('repair the selected bundle without losing pending updates or user data', t => {
+  const { home, seed, runtime, bundle, select, check } = fixture(t);
+  bundle('1.0.0');
+  prepare(home, seed);
+  select('1.0.0', { status: 'pending', targetVersion: '1.1.0' });
+  fs.writeFileSync(home + '/.credentials', 'keep');
+  const dir = runtime + '/versions/1.0.0';
+  for (const file of ['t3', '.install-complete']) {
+    fs.unlinkSync(dir + '/' + file);
+    prepare(home, seed);
+    check('1.0.0');
+    assert.equal(JSON.parse(fs.readFileSync(runtime + '/service-state.json')).update.status, 'pending');
+  }
+  assert.equal(fs.readFileSync(home + '/.credentials', 'utf8'), 'keep');
+});
+
+test('save broken state and fall back to the bundle for invalid or missing runtimes', t => {
+  const { home, seed, runtime, bundle, check } = fixture(t);
+  bundle('1.0.0');
+  prepare(home, seed);
+  for (const raw of ['{', 'null', '{}', ...['../../outside', '2.0.0'].map(activeVersion =>
+    JSON.stringify({ protocol: 4, activeVersion }))]) {
+    fs.writeFileSync(runtime + '/service-state.json', raw);
+    prepare(home, seed);
+    check('1.0.0');
+    assert.ok(fs.readdirSync(runtime).some(name => name.startsWith('service-state.json.damaged-') &&
+      fs.readFileSync(runtime + '/' + name, 'utf8') === raw));
+  }
 });
