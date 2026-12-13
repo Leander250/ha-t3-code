@@ -1,5 +1,5 @@
 name: T3 Code
-version: "0.6.0"
+version: "0.7.0"
 slug: t3_code
 description: Run a private T3 Code environment and choose your AI providers in T3
 url: https://github.com/Leander250/ha-t3-code

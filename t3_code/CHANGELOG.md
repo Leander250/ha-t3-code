@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0
+
+- Show app uptime, the last successful T3 Connect check, disconnects and launcher restarts since app startup.
+- Estimate storage used by projects, T3 runtimes, providers and caches.
+- Refresh connection status on demand, see the remaining sign-in time and cancel a pending sign-in.
+- Pause dashboard requests in hidden tabs and slow them down when idle.
+- Add a German dashboard, configuration descriptions and [German setup guide](DOCS.de.md).
+- Test dashboard transitions, failed requests and cancellation without a real T3 account.
+
+Includes T3 Code 0.1.16 and cloudflared 2026.12.0. No new permissions or configuration options. Back up the app and wait for active jobs to finish before upgrading.
+
 ## 0.6.0
 
 - Let IntelliJ and other remote editors browse `/data` to open projects under `/data/home/projects`. The workspace user gets directory listing access only, and app options and SSH host keys remain private.

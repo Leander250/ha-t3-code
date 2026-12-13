@@ -4,6 +4,8 @@ Run [T3 Code](https://t3.codes/) on a 64-bit x86 (amd64) or ARM (aarch64) Home A
 
 This unofficial community app includes T3 Code, Git, GitHub CLI, Node.js, Python, a C/C++ toolchain and the T3 Connect relay client. The image ships without coding agents. Install only the providers you use.
 
+[Deutsche Anleitung](t3_code/DOCS.de.md)
+
 ## Install
 
 [Add the repository to Home Assistant](https://my.home-assistant.io/redirect/supervisor_addon_repo/?repository_url=https%3A%2F%2Fgithub.com%2FLeander250%2Fha-t3-code), or add `https://github.com/Leander250/ha-t3-code` under **Settings → Apps → Install app → ⋮ → Repositories**.
@@ -28,7 +30,7 @@ Use Node.js 24, Docker with Linux containers and Bash. On ARM64 use `linux/arm64
 node --test tests/*.test.mjs
 docker build --platform linux/amd64 -t ha-t3-dev t3_code
 bash tests/smoke.sh
-bash tests/ssh.sh ha-t3-dev ghcr.io/leander250/ha-t3-code:0.5.0
+bash tests/ssh.sh ha-t3-dev ghcr.io/leander250/ha-t3-code:0.6.0
 bash tests/ha-config.sh
 ```
 
