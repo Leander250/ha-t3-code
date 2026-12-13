@@ -6,6 +6,13 @@
 - Split work into separate commits when the changes can be reviewed independently. Keep each change with its tests and keep every commit buildable.
 - Review the staged diff and include new files. Keep unrelated work out of the commits.
 
+## Test deployments
+
+- After every app change, give the build a new, unused prerelease version and deploy it to my Home Assistant instance for evaluation before publishing. Keep the version in the app configuration, dashboard and changelog in sync.
+- Use the separate local **T3 Code Test** app (`local_t3_code_test`), its own data volume and no conflicting host ports. Preserve the stable app, its settings and its data. Back up an existing test installation before updating it.
+- Run the relevant checks, refresh the local app store, install or update the test app and verify its installed version, running state and dashboard health. Report the test version and where to open it. If deployment fails, explain the blocker and hold publication.
+- Wait for my explicit release request after evaluation. A test deployment does not authorize a public release or an update of the stable installation.
+
 ## Releases
 
 - Preserve all previous GitHub Releases, tags and published container images. Never delete or overwrite them, move a published tag or reuse a version.
@@ -14,4 +21,4 @@
 - Check the remote tags and GitHub Releases before publishing. Push the branch first, then push a new annotated `vX.Y.Z` tag for the same commit separately.
 - The tag workflow tests both architectures and publishes the versioned GHCR image. Confirm it passed and verify anonymous pulls for both `linux/amd64` and `linux/arm64`.
 - Create a separate GitHub Release for the new tag with `gh release create vX.Y.Z --verify-tag` and the matching changelog notes. Use versioned links for the setup guide and comparison. Verify the new release and confirm earlier releases are still listed.
-- Publishing and installing on a live Home Assistant host are separate operations. Only update the live app when requested.
+- Publishing and installing on a live Home Assistant host are separate operations. Only update the stable installation when requested. Test deployments follow the rules above.
