@@ -1,0 +1,84 @@
+# Optional HA package. Use local-t3-code-test for the separate local test app.
+# Set t3_metrics_key in HA secrets.yaml and use the same dedicated key in the app.
+rest:
+  - resource: http://6f33e966-t3-code:8099/metrics
+    headers:
+      X-T3-Metrics: !secret t3_metrics_key
+    scan_interval: 30
+    timeout: 5
+    sensor:
+      - name: T3 Code connection
+        unique_id: t3_code_connection
+        value_template: "{{ value_json.connection }}"
+      - name: T3 Code launcher
+        unique_id: t3_code_launcher
+        value_template: "{{ value_json.launcher }}"
+      - name: T3 Code local server
+        unique_id: t3_code_local_server
+        value_template: "{{ value_json.server }}"
+      - name: T3 Code CPU
+        unique_id: t3_code_cpu
+        unit_of_measurement: "%"
+        state_class: measurement
+        value_template: "{{ value_json.cpu }}"
+      - name: T3 Code memory
+        unique_id: t3_code_memory
+        unit_of_measurement: MiB
+        state_class: measurement
+        value_template: "{{ (value_json.memory / 1048576) | round(1) if value_json.memory is number else none }}"
+      - name: T3 Code free disk
+        unique_id: t3_code_free_disk
+        unit_of_measurement: GiB
+        state_class: measurement
+        value_template: "{{ (value_json.available / 1073741824) | round(2) if value_json.available is number else none }}"
+    binary_sensor:
+      - name: T3 Code problem
+        unique_id: t3_code_problem
+        device_class: problem
+        value_template: >-
+          {{ value_json.launcher in ['stopped', 'memory_stop']
+             or value_json.server == 'unresponsive'
+             or value_json.connection in ['connecting', 'provisioning', 'revoked', 'unknown']
+             or (value_json.available is number and value_json.available < 2147483648) }}
+
+automation:
+  - id: t3_code_health_notification
+    alias: T3 Code health notification
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.t3_code_problem
+        to: "on"
+        for: "00:05:00"
+        id: problem
+      - trigger: state
+        entity_id: binary_sensor.t3_code_problem
+        to: "unavailable"
+        for: "00:05:00"
+        id: unavailable
+      - trigger: state
+        entity_id: binary_sensor.t3_code_problem
+        to: "off"
+        id: clear
+    actions:
+      - if:
+          - condition: trigger
+            id: clear
+        then:
+          - action: persistent_notification.dismiss
+            data:
+              notification_id: t3_code_health
+        else:
+          - action: persistent_notification.create
+            data:
+              notification_id: t3_code_health
+              title: T3 Code needs attention
+              message: >-
+                {% if trigger.id == 'unavailable' %}
+                  No metrics for five minutes. Check the app, hostname and metrics key.
+                {% else %}
+                  Check the T3 Code dashboard. Launcher {{ states('sensor.t3_code_launcher') }},
+                  server {{ states('sensor.t3_code_local_server') }},
+                  connection {{ states('sensor.t3_code_connection') }},
+                  disk space {{ states('sensor.t3_code_free_disk') }} GiB.
+                {% endif %}

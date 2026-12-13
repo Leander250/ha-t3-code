@@ -20,6 +20,8 @@ Open the [dashboard](t3_code/DOCS.md#dashboard) through Home Assistant ingress t
 
 [Read-only access to Home Assistant files](t3_code/DOCS.md#read-home-assistant-configuration-files) is off by default. Supervisor always mounts the configuration folder read-only. The app blocks the coding user from opening it until you enable access and restart the app. Protection mode stays on.
 
+[Resource controls and optional monitoring](t3_code/DOCS.md#resource-controls) let you restrict T3 CPU affinity, stop T3 on sustained memory pressure and configure Home Assistant sensors and notifications. For limited configuration access, use the [filtered snapshot](t3_code/DOCS.md#read-home-assistant-configuration-files).
+
 Use trusted projects and accounts. Agents can read workspace credentials and access network services. Builds share CPU, memory and storage with Home Assistant. For unattended work, check the [Codex sandbox limitation](t3_code/DOCS.md#before-leaving-a-job-unattended) and test your permission settings first.
 
 ## Development
@@ -30,7 +32,7 @@ Use Node.js 24, Docker with Linux containers and Bash. On ARM64 use `linux/arm64
 node --test tests/*.test.mjs
 docker build --platform linux/amd64 -t ha-t3-dev t3_code
 bash tests/smoke.sh
-bash tests/ssh.sh ha-t3-dev ghcr.io/leander250/ha-t3-code:0.6.0
+bash tests/ssh.sh ha-t3-dev ghcr.io/leander250/ha-t3-code:0.7.0
 bash tests/ha-config.sh
 ```
 
@@ -40,6 +42,8 @@ The configuration test uses sample files and an isolated Docker network (`172.30
 
 Before release, run `bash tests/providers.sh` with internet access. This downloads Codex, Claude Code and Google Antigravity through T3's provider installer in separate disposable containers and checks discovery after container replacement. It uses short-lived local sessions only in those containers. Sign-in and a real thread still require a provider account.
 
-When releasing, refresh stable versions and SHA-256 values for both platforms in [fetch.sh](t3_code/fetch.sh), verify the managed layout and launcher protocol, update the app version and changelog, and push the matching `vX.Y.Z` tag separately after the branch. GitHub Actions tests each platform on a native runner. CI takes the previous version from the second changelog entry and tests upgrades on both architectures. The tag workflow refuses to replace existing GHCR tags, runs provider tests and publishes one multi-architecture image to GHCR. Verify anonymous pulls for both platforms before creating the GitHub Release.
+The weekly **Check bundled dependencies** workflow compares T3 and cloudflared pins with stable releases and the Docker base with the latest Node LTS major. Run `node .github/check-dependencies.mjs` for the same read-only report. Review compatibility before changing a major version.
+
+When releasing, refresh stable versions and SHA-256 values for both platforms in [fetch.sh](t3_code/fetch.sh), verify the managed layout and launcher protocol, update the app version and changelog, and push the matching `vX.Y.Z` tag separately after the branch. GitHub Actions tests each platform on a native runner. CI takes the first earlier stable version in the changelog and tests upgrades on both architectures. The tag workflow refuses to replace existing GHCR tags, runs provider tests and publishes one multi-architecture image to GHCR. Verify anonymous pulls for both platforms before creating the GitHub Release.
 
 The wrapper uses the [MIT license](LICENSE). T3 Code, cloudflared and the other packaged tools retain their own licenses.

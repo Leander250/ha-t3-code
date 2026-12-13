@@ -43,7 +43,15 @@ Starte einen kurzen Testauftrag. Prüfe vor unbeaufsichtigten Aufträgen die Ber
 - **Lokaler T3-Server** prüft die Erreichbarkeit unabhängig von T3 Connect. Nach drei fehlgeschlagenen Prüfungen erscheint **Keine Antwort**. **T3 neu starten** kann laufende Aufträge unterbrechen. SSH und die Weboberfläche bleiben erreichbar.
 - **Diagnose kopieren** kopiert Versionen, Architektur, Status und Ressourcenwerte ohne Anmeldecodes oder SSH-Schlüssel.
 
+## Ressourcen und Meldungen
+
+**CPU-Kerne für T3** begrenzt die CPU-Zuordnung des Launchers und seiner Kindprozesse. Programme können die Zuordnung ändern. **T3 an der Speichergrenze stoppen** hält T3 nach drei erhöhten Messwerten im Abstand von fünf Sekunden an. Der Grenzwert gilt ab 512 MiB und bezieht sich auf anonymen Speicher der App ohne Dateicache. Kurze Spitzen sind möglich. Aufträge können abbrechen. Gib Speicher frei und wähle anschließend **T3 neu starten**. Null deaktiviert die jeweilige Funktion. Starte die App nach Änderungen neu.
+
+Für Sensoren und dauerhafte Meldungen kannst du das [optionale Paket](../examples/t3_code.yaml) einrichten. Erzeuge mit `openssl rand -hex 32` einen eigenen Schlüssel und hinterlege ihn in der App sowie als `t3_metrics_key` in der Datei `secrets.yaml` von Home Assistant. Starte die App neu. Passe den Hostnamen im Paket an (für die Test-App `local-t3-code-test`), prüfe die Konfiguration und starte Home Assistant nach Einbindung des Pakets neu. Port 8099 muss intern bleiben. [Ausführliche Anleitung](DOCS.md#optional-home-assistant-monitoring)
+
 ## Optionaler Zugriff
+
+**Ausgewählte Konfigurationsordner** erstellt beim Start eine schreibgeschützte Kopie unter `/run/ha-selected`. Trage nur Namen direkt unter /config ein, etwa `blueprints`. Die Liste hat Vorrang vor dem vollständigen Zugriff. Versteckte Dateien, Verknüpfungen und typische Dateinamen mit Zugangsdaten werden ausgeschlossen. Prüfe den Inhalt vorher, denn eingebettete Geheimnisse können erhalten bleiben. Zum Entziehen beide Optionen deaktivieren und die App neu starten.
 
 **SSH und SFTP** sind zunächst deaktiviert. Hinterlege in der App-Konfiguration ausschließlich öffentliche OpenSSH-Schlüssel, einen pro Eintrag. Starte die App neu. Verwende den Benutzer `coder` und den eingestellten Netzwerkport (Standard 2222). Vergleiche beim ersten Verbindungsaufbau den Fingerabdruck mit dem Dashboard. Remote-Editoren können Projekte unter `/data/home/projects` öffnen. [Anleitung für Windows](DOCS.md#open-a-remote-project-from-windows)
 

@@ -48,6 +48,22 @@ Choose **Open Web UI** in Home Assistant. The dashboard uses the same admin-only
 - **SSH & SFTP** shows the public host fingerprint and number of accepted keys. Enter your LAN address and mapped host port under **Desktop SSH configuration** to copy a client entry. These fields only edit the example.
 - **First project** includes a collapsible **GitHub.com** section with copyable commands. The dashboard checks `gh auth status --hostname github.com` every minute while open. GitHub CLI may contact GitHub.com. **Unverified** means the CLI could not confirm the state.
 
+## Resource controls
+
+In **Configuration**, leave both values at zero for the default behavior. Restart the app after changing options.
+
+- **CPU cores for T3** sets Linux CPU affinity for the launcher and its children. For example, 2 uses the first two assigned logical CPUs. SSH, ingress and the host can use other cores. This is inherited affinity, not a hard container quota. Programs can change their affinity.
+- **Stop T3 at memory threshold (MiB)** accepts 512 MiB or more. Values below 512 disable the stop. The app samples cgroup v2 anonymous memory every five seconds, excluding the file cache. After three consecutive readings at or above the threshold, the launcher stops. This can interrupt jobs. Free memory and choose **Restart T3**. The dashboard's total includes file cache, so it can be higher. A sudden spike can exceed the threshold before the check runs. SSH sessions contribute to usage and stay open.
+
+## Optional Home Assistant monitoring
+
+1. Generate a dedicated random key, for example with `openssl rand -hex 32`. Set **Optional metrics key** to that value and restart the app. A blank or invalid key disables the endpoint. Use 32–128 ASCII letters, digits, underscores or hyphens. Never reuse an account credential.
+2. Add the same value as `t3_metrics_key` in Home Assistant's `secrets.yaml`. Copy [the package](../examples/t3_code.yaml) into your [packages directory](https://www.home-assistant.io/docs/configuration/packages/). Check its hostname against the app slug with underscores replaced by hyphens. For T3 Code Test use `local-t3-code-test`. Use one copy and adjust the entity IDs if there are name conflicts.
+3. Check Home Assistant's configuration, then restart Home Assistant to load the package. Verify the T3 Code sensors under **Developer Tools → States**. The package checks every 30 seconds. After five minutes of a problem or unavailable metrics it creates one persistent notification. Recovery clears it. An intentionally unlinked workspace is normal.
+4. To disable, remove the package and restart Home Assistant, then clear the app key and restart the app.
+
+Only aggregate connection, server, launcher, CPU, memory and disk values are served over internal HTTP. Keep port 8099 private. The key authenticates this endpoint only. No HA administrator token is needed.
+
 ## Run a project
 
 After signing in to GitHub, clone the project in that terminal. Substitute the repository name you want.
@@ -83,6 +99,12 @@ The host key persists under `/data/ssh`. To revoke a key, remove it in HA and re
 
 ## Read Home Assistant configuration files
 
+For limited access, leave full access off and add **Selected configuration folders**, one top-level folder name per entry, such as `blueprints`. Restart the app to create or refresh a read-only copy at `/run/ha-selected`. A nonempty list takes precedence over full access and blocks the live tree. To revoke access, clear the list, keep full access off and restart. Previously copied files may persist in projects or conversations.
+
+Only plain YAML, JSON, Jinja and Markdown files are included. Hidden paths, symbolic and hard links, files larger than 4 MiB and common secret filenames are blocked. A missing folder, excessive size (64 MiB total), too many entries (10,000) or an invalid name can make the snapshot unavailable. Review selected directories first. **Inline secrets and personal information can still be present.**
+
+For full read-only access, leave the list empty and follow the steps below.
+
 Access is off by default, including after an upgrade. Leave **Protection mode** on. This setting applies to every T3 project, agent and SSH/SFTP session in the app. Anyone with access can copy readable files, which may include `secrets.yaml`, tokens and other private data.
 
 1. In **Settings → Apps → T3 Code → Configuration**, enable **Read Home Assistant configuration files** (`homeassistant_config_access`).
@@ -110,6 +132,14 @@ Use T3's [update controls](https://t3.codes/docs/updating) for the remote server
 Home Assistant updates the container and its remaining tools. On startup, the bundled T3 server initializes empty storage and replaces older stable server versions. Healthy newer installations and pending updates are kept. If the selected executable or install marker is missing, or the state is unreadable JSON, the app falls back to the bundle. Replaced files are saved with a `.damaged-…` suffix under `~/.t3/runtime` or its `versions` directory. If this recovers an older version, check compatibility with your data before resuming work. The launcher and managed directory layout are internal T3 interfaces that could change in a future release.
 
 The private home at `/data/home` includes projects, provider logins, T3 history and downloaded runtimes. Protect backups like credentials and allow space for repositories and build artifacts. Push important commits separately. Removing the app can remove all local data.
+
+### Back up and restore
+
+1. Save work, stop the app and create a Home Assistant backup including T3 Code under **Settings → System → Backups**. Store a copy and the backup emergency kit securely outside the host. Start the app again if needed.
+2. Before restoring, back up any current data separately. Restore only the intended app from the backup. A restore replaces its current data. Use the same app slug and architecture.
+3. Start the restored app. Check the environment identity, open a project, confirm thread history and verify provider discovery and sign-in. Compare the SSH fingerprint before connecting. Recheck access settings and refresh any selected files before allowing unattended jobs.
+
+The automated restore test uses an offline data archive and a fresh Docker volume. It checks the complete T3 user data directory, identity, project file and Codex discovery. A live Supervisor restore and account authentication require separate verification.
 
 Restore the app data on the same CPU architecture. A volume created on amd64 can contain a T3 executable that fails to launch on ARM64. For a move between architectures, start with a fresh app installation, transfer your projects separately and reinstall providers through T3 Code. Keep the original backup for history and credentials.
 
