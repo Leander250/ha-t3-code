@@ -1,14 +1,14 @@
 # Changelog
 
-## 0.8.0b1
+## 0.8.0
 
 - Restrict T3 to a chosen number of CPU cores and optionally stop it after sustained high memory use. A memory stop interrupts jobs and requires a manual T3 restart.
 - Give agents a filtered, read-only snapshot of selected Home Assistant folders instead of full access. A selection overrides the full-access switch.
-- Offer an opt-in metrics endpoint and a Home Assistant package for sensors and persistent health notifications.
+- Offer an opt-in metrics endpoint and a [Home Assistant package](../examples/t3_code.yaml) for sensors and persistent health notifications.
 - Document and test restoring app data to a fresh volume, including projects, the history database and provider installations.
 - Check stable T3, cloudflared and Node LTS versions weekly.
 
-All new options default to off. See the [setup guide](DOCS.md#resource-controls) before enabling them.
+Includes T3 Code 0.1.16 and cloudflared 2026.12.0. All new options default to off. Back up the app and wait for active jobs to finish before upgrading. See the [setup guide](DOCS.md#resource-controls) before enabling the new options.
 
 ## 0.7.0
 
