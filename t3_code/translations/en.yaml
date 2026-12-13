@@ -1,4 +1,16 @@
 configuration:
+  cpu_cores:
+    name: CPU cores for T3
+    description: Limit launcher and child process affinity to this many logical CPUs. Zero uses all assigned CPUs. Restart to apply.
+  memory_stop_mib:
+    name: Stop T3 at memory threshold (MiB)
+    description: Stop T3 after three high app memory readings five seconds apart. May interrupt jobs. Use 512 or more, or zero to disable. Restart to apply.
+  homeassistant_directories:
+    name: Selected configuration folders
+    description: List top-level folder names such as blueprints. Overrides full access with a filtered read-only copy at /run/ha-selected. Files may still contain secrets. Restart to refresh.
+  metrics_key:
+    name: Optional metrics key
+    description: Leave blank to disable. Use a unique random key of 32 to 128 letters, digits, underscores or hyphens for the optional Home Assistant package. Restart to apply.
   homeassistant_config_access:
     name: Read Home Assistant configuration files
     description: Allow T3, agents and SSH/SFTP users to read /ha/config, including any readable secrets. Files are mounted read-only. Restart the app after changing this setting.

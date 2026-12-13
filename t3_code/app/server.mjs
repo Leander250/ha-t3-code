@@ -1,4 +1,7 @@
 import { supervise, killGroup } from './launcher.mjs';
+import { launchCommand, memoryGuard } from './limits.mjs';
+import { readFile } from 'node:fs/promises';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { resources } from './resources.mjs';
 import { accounts } from './accounts.mjs';
 import http from 'node:http';
@@ -9,9 +12,20 @@ import { promisify } from 'node:util';
 import { allowed, connectionHistory, diagnostic, phase, prompt } from './connect.mjs';
 import { prepare } from './runtime.mjs';
 
+const cpuCores = Number(process.env.T3_CPU_CORES || 0);
+const memoryMiB = Number(process.env.T3_MEMORY_STOP || 0);
+const metricsDigest = Buffer.from(process.env.METRICS_DIGEST || '', 'hex');
+delete process.env.METRICS_DIGEST;
+let memoryStopped = false;
+// REST polling is slower than the CPU sampler's validity window. Keep samples
+// current without an open dashboard only when monitoring was explicitly enabled.
+if (metricsDigest.length === 32) {
+  resources();
+  setInterval(resources, 10000);
+}
 const history = connectionHistory();
 const home = process.env.HOME;
-const app = fs.readFileSync('/opt/config.yaml', 'utf8').match(/^version: "([\d.]+)"/m)[1];
+const app = fs.readFileSync('/opt/config.yaml', 'utf8').match(/^version: "(\d+\.\d+\.\d+(?:b\d+)?)"/m)[1];
 const bundled = fs.readFileSync('/opt/seed/t3/.install-complete', 'utf8').trim();
 let sync, health = 'checking';
 const cli = home + '/.local/bin/t3';
@@ -53,9 +67,25 @@ const launcher = supervise(() => {
   health = 'checking';
   // A killed launcher can leave its server holding the port and runtime lock.
   // Give each launcher its own process group, separate from SSH and ingress.
-  const child = spawn(cli, ['__service-launcher'], { stdio: 'ignore', detached: true });
+  memoryStopped = false;
+  const [command, ...args] = launchCommand(cli, cpuCores);
+  const child = spawn(command, args, { stdio: 'ignore', detached: true });
   child.once('spawn', history.launched);
-  let timer, closed = false, misses = 0;
+  let timer, memoryTimer, closed = false, misses = 0;
+  const overLimit = memoryGuard(memoryMiB);
+  async function checkMemory() {
+    const stat = await readFile('/sys/fs/cgroup/memory.stat', 'utf8').catch(() => '');
+    if (closed) return;
+    const anon = Number(stat.match(/^anon (\d+)/m)?.[1]);
+    if (overLimit(anon)) {
+      memoryStopped = true;
+      console.warn('Memory threshold sustained. Stopping T3 until a manual restart.');
+      await launcher.stop();
+      return;
+    }
+    memoryTimer = setTimeout(checkMemory, 5000);
+  }
+  if (memoryMiB >= 512) memoryTimer = setTimeout(checkMemory, 5000);
   async function probe() {
     try {
       const response = await fetch('http://127.0.0.1:3773/', {
@@ -73,6 +103,7 @@ const launcher = supervise(() => {
   child.once('close', (code, signal) => {
     closed = true;
     clearTimeout(timer);
+    clearTimeout(memoryTimer);
     health = 'stopped';
     if (signal || code !== 0) killGroup(child, 'SIGTERM');
   });
@@ -111,7 +142,7 @@ async function change(action) {
       await refresh();
       if (!['provisioning', 'connecting', 'connected'].includes(status)) throw Error();
       await launcher.stop();
-      if (!stopping) launcher.start();
+      if (!stopping && !memoryStopped) launcher.start();
     } else {
       await promisify(execFile)(cli, [...args, 'logout'], { timeout: 45000 });
       await refresh();
@@ -147,6 +178,18 @@ const server = http.createServer((req, res) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'");
+  // Only aggregated metrics are available to the optional HA REST package.
+  if (req.method === 'GET' && req.url === '/metrics' && metricsDigest.length === 32) {
+    const digest = createHash('sha256').update(req.headers['x-t3-metrics'] || '').digest();
+    if (!timingSafeEqual(metricsDigest, digest)) return res.writeHead(403).end();
+    const { running, retryAt } = launcher.status();
+    const { cpu, memory, available } = resources();
+    return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
+      connection: status, server: running ? health : 'stopped',
+      launcher: running ? 'running' : memoryStopped ? 'memory_stop' : retryAt ? 'retrying' : 'stopped',
+      cpu, memory, available
+    }));
+  }
   if (!allowed(req)) return res.writeHead(403).end();
   if (req.method === 'GET' && assets.has(req.url)) {
     const [mime, file] = assets.get(req.url);
@@ -164,6 +207,7 @@ const server = http.createServer((req, res) => {
     return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
       status, detail, checkedAt, versions, architecture: process.arch,
       health: service.running ? health : 'stopped', ...service, busy, challenge, error,
+      limits: { cpuCores, memoryMiB, memoryStopped }, metrics: metricsDigest.length === 32,
       remainingMs: expiresAt ? Math.max(0, expiresAt - Date.now()) : null,
       history: history.snapshot(), accounts: accounts(), resources: resources(),
       ssh: sshStatus(), haConfig: process.env.HA_CONFIG_ACCESS ?? 'off'
@@ -180,6 +224,9 @@ const server = http.createServer((req, res) => {
     if (busy || stopping) return res.writeHead(409).end();
     void refresh().then(() => res.writeHead(204).end());
     return;
+  }
+  if (req.method === 'POST' && req.url === '/link' && !launcher.status().running) {
+    return res.writeHead(409).end();
   }
   if (req.method === 'POST' && ['/link', '/unlink', '/restart'].includes(req.url)) {
     if (busy || stopping) return res.writeHead(409).end();

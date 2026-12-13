@@ -17,7 +17,36 @@ config_mounted_read_only() {
 # never the host directory. Close it again before starting any coder process.
 chmod 0700 /ha
 ha_config=off
+cpu=0
+memory=0
+metrics_key=
+if [ -f /data/options.json ]; then
+    cpu=$(jq -r '.cpu_cores // 0' /data/options.json)
+    memory=$(jq -r '.memory_stop_mib // 0' /data/options.json)
+    # Pass a digest only. The key must be unique to this read-only endpoint.
+    if jq -e '.metrics_key | strings | test("^[A-Za-z0-9_-]{32,128}\\z")' /data/options.json >/dev/null; then
+        metrics_key=$(jq -j .metrics_key /data/options.json | sha256sum | cut -d ' ' -f1)
+    fi
+fi
+# Clear the previous snapshot on every boot, including revocation.
+rm -rf /run/ha-selected
 if [ -f /data/options.json ] && \
+    jq -e '(.homeassistant_directories // []) != []' /data/options.json >/dev/null 2>&1; then
+    # A nonempty selection always overrides full access, even if it is invalid.
+    ha_config=unavailable
+    if config_mounted_read_only; then
+        install -d -o nobody -g coder -m 0750 /run/ha-selected
+        chmod 0750 /ha
+        if jq -c .homeassistant_directories /data/options.json | \
+            env -i PATH=/usr/bin:/bin setpriv --reuid=nobody --regid=coder --clear-groups \
+            python3 -I /opt/app/snapshot.py; then
+            ha_config=selected
+        else
+            rm -rf /run/ha-selected
+        fi
+        chmod 0700 /ha
+    fi
+elif [ -f /data/options.json ] && \
     jq -es 'length == 1 and .[0].homeassistant_config_access == true' /data/options.json >/dev/null 2>&1; then
     ha_config=unavailable
     if config_mounted_read_only; then
@@ -43,4 +72,5 @@ exec setpriv --reuid=coder --regid=coder --clear-groups --no-new-privs \
     PATH=/data/home/.local/bin:/usr/local/bin:/usr/bin:/bin \
     T3CODE_HOME=/data/home/.t3 T3CODE_HOST=127.0.0.1 T3CODE_LAN=false T3CODE_PORT=3773 \
     T3CODE_CLOUDFLARED_PATH=/usr/local/bin/cloudflared HA_CONFIG_ACCESS="$ha_config" SSH_INFO="$ssh_info" \
+    T3_CPU_CORES="$cpu" T3_MEMORY_STOP="$memory" METRICS_DIGEST="$metrics_key" \
     /usr/local/bin/node /opt/app/server.mjs

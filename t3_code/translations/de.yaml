@@ -1,4 +1,16 @@
 configuration:
+  cpu_cores:
+    name: CPU-Kerne für T3
+    description: Begrenzt den Launcher und seine Kindprozesse auf diese Anzahl logischer CPUs. Null nutzt alle zugewiesenen CPUs. Neustart erforderlich.
+  memory_stop_mib:
+    name: T3 an der Speichergrenze stoppen (MiB)
+    description: Stoppt T3 nach drei erhöhten Messwerten im Abstand von fünf Sekunden. Kann Aufträge unterbrechen. Mindestens 512, null deaktiviert die Funktion. Neustart erforderlich.
+  homeassistant_directories:
+    name: Ausgewählte Konfigurationsordner
+    description: Ordner direkt unter /config, etwa blueprints. Ersetzt den vollständigen Lesezugriff durch eine gefilterte Kopie unter /run/ha-selected. Dateien können Zugangsdaten enthalten. Zum Aktualisieren neu starten.
+  metrics_key:
+    name: Optionaler Schlüssel für Messwerte
+    description: Leer lassen zum Deaktivieren. Für das optionale Home-Assistant-Paket einen eigenen zufälligen Schlüssel aus 32 bis 128 Buchstaben, Ziffern, Unterstrichen oder Bindestrichen verwenden. Neustart erforderlich.
   homeassistant_config_access:
     name: Home-Assistant-Konfigurationsdateien lesen
     description: T3, Agenten und SSH-/SFTP-Nutzer dürfen /ha/config einschließlich lesbarer Zugangsdaten einsehen. Die Dateien sind schreibgeschützt. Starte die App nach einer Änderung neu.

@@ -141,6 +141,44 @@ for value in false '"true"'; do
   remote 'test ! -r /data/home/shortcut'
 done
 
+# Folder selection must narrow full access, never fall back to it.
+docker exec "$supervisor" sh -ec '
+  mkdir /fixture/nested/.storage
+  echo allowed > /fixture/nested/example.yaml
+  echo secret > /fixture/nested/secrets.yaml
+  echo hidden > /fixture/nested/.storage/hidden.json
+  echo private > /fixture/nested/private.yaml
+  chmod 600 /fixture/nested/private.yaml
+  ln -s /ha/config/configuration.yaml /fixture/nested/link.yaml
+  ln -s /ha/config/nested /fixture/alias
+'
+options '{"homeassistant_config_access":true,"homeassistant_directories":["nested"],"cpu_cores":1,"metrics_key":"abcdefghijklmnopqrstuvwxyz123456"}'
+docker restart "$id" >/dev/null
+status selected
+blocked
+remote '
+  cd /run/ha-selected/nested &&
+  test "$(cat example.yaml)" = allowed && test ! -w example.yaml &&
+  test ! -w . && test ! -e secrets.yaml && test ! -e private.yaml &&
+  test ! -L link.yaml && test ! -e .storage && test ! -r /data/home/shortcut
+'
+coder '
+  launcher=$(pgrep -f "__service-launcher$" | head -1)
+  grep -Eq "^Cpus_allowed_list:[[:space:]]+[0-9]+$" /proc/$launcher/status
+  url=http://127.0.0.1:8099/metrics
+  test "$(curl -s -o /dev/null -w "%{http_code}" "$url")" = 403
+  test "$(curl -s -o /dev/null -w "%{http_code}" -H "X-T3-Metrics: invalid" "$url")" = 403
+  curl -fsS -H "X-T3-Metrics: abcdefghijklmnopqrstuvwxyz123456" "$url" |
+    jq -e "keys == [\"available\",\"connection\",\"cpu\",\"launcher\",\"memory\",\"server\"]"
+'
+for folder in alias ../nested; do
+  options "{\"homeassistant_config_access\":true,\"homeassistant_directories\":[\"$folder\"]}"
+  docker restart "$id" >/dev/null
+  status unavailable
+  blocked
+  coder 'test ! -e /run/ha-selected && test "$(curl -s -o /dev/null -w "%{http_code}" -H "X-T3-Metrics: abcdefghijklmnopqrstuvwxyz123456" http://127.0.0.1:8099/metrics)" = 403'
+done
+
 # An explicit opt-in still requires a genuine read-only mount throughout.
 options '{"homeassistant_config_access":true}'
 boot

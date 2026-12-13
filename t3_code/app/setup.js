@@ -102,7 +102,15 @@ async function render(request) {
   const local = { healthy: translate('Responding'), checking: translate('Checking…'), unresponsive: translate('Unresponsive'), stopped: translate('Stopped') };
   el('health').textContent = local[health];
   el('health').dataset.ok = health === 'healthy';
-  el('recovery').textContent = health === 'unresponsive'
+  const { cpuCores, memoryMiB, memoryStopped } = data.limits ?? {};
+  el('limits').textContent = [
+    cpuCores ? translate('CPU cores') + ': ' + cpuCores : '',
+    memoryMiB >= 512 ? translate('Memory stop') + ': ' + memoryMiB + ' MiB' : '',
+    data.metrics ? translate('Metrics enabled') : ''
+  ].filter(Boolean).join(' · ');
+  el('recovery').textContent = memoryStopped
+    ? translate('T3 stopped at the memory threshold. Free memory before restarting.')
+    : health === 'unresponsive'
     ? translate('Local checks failed three times. If work has stalled, restart T3.') : '';
   el('restart').hidden = sending || Boolean(busy);
   el('disk-warning').textContent = Number.isFinite(data.resources.available) && data.resources.available < 2 * 1024 ** 3
@@ -126,7 +134,9 @@ async function render(request) {
   else el('signin').removeAttribute('href');
   countdown();
   el('error').textContent = translate(error) || '';
-  el('ha-config').textContent = haConfig === 'read-only'
+  el('ha-config').textContent = haConfig === 'selected'
+    ? translate('Selected files are available as a read-only snapshot in /run/ha-selected. Restart the app to refresh it.')
+    : haConfig === 'read-only'
     ? translate('Read-only access is on. T3, agents and SSH/SFTP users can read /ha/config, including any readable secrets.')
     : haConfig === 'unavailable'
       ? translate('Access is blocked. Check that Home Assistant mounted /ha/config read-only and the coder account can read it.')
