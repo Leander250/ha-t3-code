@@ -20,6 +20,7 @@ boot() {
 }
 boot "$previous"
 docker exec "$id" sh -ec '
+  umask 077
   test ! -f /run/sshd.pid
   chmod 0775 /data
   ssh-keygen -q -t ecdsa -b 384 -N "" -f /data/test-client
@@ -43,11 +44,15 @@ printf '[127.0.0.1]:2222 %s\n' "$(cat /data/ssh/ssh_host_ed25519_key.pub)" >/tmp
 opts=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/tmp/known -o IdentitiesOnly=yes -i /data/test-client)
 remote() { ssh -n "${opts[@]}" -p 2222 coder@127.0.0.1 "$@"; }
 test "$(remote id -u)" = 1000
-remote 'test "$HOME" = /data/home && test -z "$SUPERVISOR_TOKEN" && test ! -w /data && test ! -w /run/ha-t3/authorized_keys && test ! -r /data/ssh/ssh_host_ed25519_key'
+remote 'test "$HOME" = /data/home && test -z "$SUPERVISOR_TOKEN" && test ! -w /data && test ! -w /run/ha-t3/authorized_keys'
+remote 'test ! -r /data/options.json && test ! -w /data/options.json && test ! -r /data/ssh && test ! -r /data/ssh/ssh_host_ed25519_key'
+remote 'ls -1 /data && ls -1 /data/home/projects' >/tmp/workspace-list
+grep -Fxq home /tmp/workspace-list
+grep -Fxq example /tmp/workspace-list
 remote 'command -v t3 && t3 --version'
 remote 'bash -lc "command -v t3 && t3 --version"'
 test "$(remote cat projects/example/probe)" = persistent
-echo 'ls projects/example/probe' | sftp -b - "${opts[@]}" -P 2222 coder@127.0.0.1
+printf '%s\n' 'ls /data' 'ls /data/home/projects/example/probe' | sftp -b - "${opts[@]}" -P 2222 coder@127.0.0.1
 if ssh -n "${opts[@]}" -p 2222 root@127.0.0.1 true; then exit 1; fi
 ssh-keygen -q -t ed25519 -N '' -f /tmp/wrong
 if ssh -n -o BatchMode=yes -o UserKnownHostsFile=/tmp/known -i /tmp/wrong -p 2222 coder@127.0.0.1 true; then exit 1; fi

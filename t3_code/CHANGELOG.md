@@ -2,6 +2,7 @@
 
 ## 0.6.0
 
+- Let IntelliJ and other remote editors browse `/data` to open projects under `/data/home/projects`. The workspace user gets directory listing access only, and app options and SSH host keys remain private.
 - Recover missing T3 executables, incomplete installs and corrupt runtime state on startup. Save damaged files and keep projects and credentials in place.
 - Check local server health independently of T3 Connect. Restart T3 from the dashboard without restarting SSH. This can interrupt active jobs.
 - Warn below 2 GiB of shared free space. Show app, bundled and active T3 versions and copy sanitized diagnostics.

@@ -1,10 +1,10 @@
 #!/bin/sh
 set -eu
 umask 077
-# /data itself and options.json stay owned by root.
+# Remote IDEs list /data to discover the workspace. Supervisor writes options.json as 0600.
 mkdir -p /data/home
 chgrp coder /data
-chmod 0710 /data
+chmod 0750 /data
 chown -h coder:coder /data/home
 
 # A read-only bind mount can still have writable mounts underneath it.
