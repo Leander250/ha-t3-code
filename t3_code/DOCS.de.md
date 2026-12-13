@@ -1,0 +1,52 @@
+# T3 Code für Home Assistant
+
+[English guide](DOCS.md)
+
+Die App stellt eine eigene Linux-Umgebung auf deinem Home-Assistant-Rechner bereit. Projekte und Zugangsdaten auf dem Desktop bleiben dort, bis du sie selbst überträgst. Unterstützt werden Home Assistant OS auf amd64 und aarch64.
+
+## Installieren und verbinden
+
+1. Öffne in Home Assistant **Einstellungen → Apps → App installieren → ⋮ → Repositories**. Füge `https://github.com/Leander250/ha-t3-code` hinzu und installiere **T3 Code**.
+2. Lass den Schutzmodus aktiviert. Aktiviere bei Bedarf den automatischen Start. Starte die App und öffne als Administrator die Weboberfläche. Unten kannst du zwischen **Deutsch** und **English** wechseln.
+3. Wähle **T3-Konto verknüpfen** und öffne T3 Connect. Prüfe, ob die Codes übereinstimmen. Bestätige nur eine selbst angeforderte Verknüpfung. Das Konto erhält Zugriff auf die gesamte Arbeitsumgebung.
+4. Die App wartet höchstens 15 Minuten auf die Anmeldung. **Anmeldung abbrechen** beendet die lokale Anfrage. Falls du die Verknüpfung bereits bestätigt hast, wähle **Status aktualisieren** und bei Bedarf **Verknüpfung aufheben und abmelden**.
+5. Melde dich auf dem Desktop mit demselben Konto an. Wähle unter **Settings → Environments** die neue Umgebung aus. Gib ihr einen eindeutigen Namen und prüfe unter **Sharing & access** die Gerätefreigabe.
+
+## Anbieter und erstes Projekt
+
+Öffne **Settings → Providers** in T3 Code und wähle zuerst die Home-Assistant-Umgebung. Installiere dort den gewünschten Anbieter und melde dich an. Die App enthält keine vorinstallierten Agenten. T3 Code verwaltet Installation und Updates.
+
+- Bei [Codex](https://t3.codes/docs/providers-codex) musst du für die Anmeldung per Gerätecode eventuell die entsprechende Option in den Sicherheitseinstellungen von ChatGPT aktivieren.
+- Bei [Claude Code](https://t3.codes/docs/providers-claude) öffnest du die Anmeldeseite von Anthropic und gibst einen eventuell angezeigten Code in T3 ein.
+- [Google Antigravity](https://t3.codes/docs/providers-antigravity) benötigt eine eigene Anmeldung in T3. Halte mindestens 1,25 GiB für die Installation frei.
+
+Öffne `/data/home/projects` als Projekt in der neuen Umgebung. Für private GitHub-Repositories kannst du dich im Terminal dieser Umgebung anmelden.
+
+```sh
+gh auth login --web --git-protocol https
+gh auth setup-git
+```
+
+Klone dein Repository und füge anschließend den geklonten Ordner als Projekt hinzu. Ersetze `OWNER/REPOSITORY` durch den Namen deines Repositorys.
+
+```sh
+cd /data/home/projects
+gh repo clone OWNER/REPOSITORY
+```
+
+Starte einen kurzen Testauftrag. Prüfe vor unbeaufsichtigten Aufträgen die Berechtigungen und die [Hinweise zur Codex-Sandbox](DOCS.md#before-leaving-a-job-unattended). Aufträge, die eine Bestätigung benötigen, warten auf deine Eingabe.
+
+## Dashboard und Wiederherstellung
+
+- **Ressourcen** zeigt CPU, Arbeitsspeicher, freien Speicher und die Laufzeit der App. Die Speicherwerte für Projekte, T3-Laufzeiten, Anbieter und Zwischenspeicher sind Schätzungen. Eigene Installationspfade und zusätzliche Dateien sind möglicherweise nicht erfasst. Unter 2 GiB freiem Speicher erscheint eine Warnung.
+- **Verbindungsverlauf seit App-Start** zeigt die letzte erfolgreiche Prüfung, Verbindungsabbrüche einschließlich Abmeldungen und Launcher-Neustarts. Ein Neustart der App setzt diese Werte zurück.
+- **Lokaler T3-Server** prüft die Erreichbarkeit unabhängig von T3 Connect. Nach drei fehlgeschlagenen Prüfungen erscheint **Keine Antwort**. **T3 neu starten** kann laufende Aufträge unterbrechen. SSH und die Weboberfläche bleiben erreichbar.
+- **Diagnose kopieren** kopiert Versionen, Architektur, Status und Ressourcenwerte ohne Anmeldecodes oder SSH-Schlüssel.
+
+## Optionaler Zugriff
+
+**SSH und SFTP** sind zunächst deaktiviert. Hinterlege in der App-Konfiguration ausschließlich öffentliche OpenSSH-Schlüssel, einen pro Eintrag. Starte die App neu. Verwende den Benutzer `coder` und den eingestellten Netzwerkport (Standard 2222). Vergleiche beim ersten Verbindungsaufbau den Fingerabdruck mit dem Dashboard. Remote-Editoren können Projekte unter `/data/home/projects` öffnen. [Anleitung für Windows](DOCS.md#open-a-remote-project-from-windows)
+
+**Home-Assistant-Konfigurationsdateien lesen** ist standardmäßig deaktiviert. Nach Aktivierung und Neustart können T3, Agenten und SSH-/SFTP-Nutzer unter `/ha/config` auch lesbare Zugangsdaten einsehen. Der Zugriff ist schreibgeschützt. Deaktiviere die Option und starte die App erneut, um den Zugriff zu entziehen. Bereits angelegte Kopien bleiben erhalten.
+
+Beende vor einem Update laufende Aufträge und sichere die App. Bei einem Wechsel von Version 0.4.0 oder älter beachte die [Hinweise zur Codex-Installation](DOCS.md#upgrading-from-040-or-earlier).

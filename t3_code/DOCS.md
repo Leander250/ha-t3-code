@@ -1,5 +1,7 @@
 # T3 Code
 
+[Deutsche Anleitung](DOCS.de.md)
+
 This app is a separate Linux environment for 64-bit x86 (amd64) and 64-bit ARM (aarch64) Home Assistant OS hosts. Home Assistant selects the matching image automatically. Your desktop projects and credentials stay on your desktop until you choose to transfer or clone a project.
 
 ## Connect your desktop
@@ -34,13 +36,15 @@ For public repositories you can use `git clone` with an HTTPS URL without signin
 
 ## Dashboard
 
-Choose **Open Web UI** in Home Assistant. The dashboard uses the same admin-only ingress as setup.
+Choose **Open Web UI** in Home Assistant. The dashboard uses the same admin-only ingress as setup. It follows your browser language. Use **Deutsch** or **English** at the bottom to switch. Hidden tabs stop polling. After a minute without interaction, the page polls every 15 seconds. Active connection attempts get faster updates. The app keeps checking the server even when the dashboard is closed.
+
+- **Connection history since app start** shows the last successful T3 Connect check, the last observed disconnect and counts of disconnects and launcher restarts. Signing out counts as a disconnect. An unavailable status check alone does not. App restarts clear this in-memory history.
 
 - **Local T3 server** checks the loopback HTTP server every 10 seconds, with a three-second timeout. Three consecutive failures show **Unresponsive**, even if the launcher is running. Slow checks alone never restart a job. **Restart T3** stops the launcher and server, resets retries and checks the runtime again. It can interrupt active jobs and disconnect clients. SSH and ingress stay up.
 - Open **Diagnostics** and choose **Copy diagnostics** to share versions, architecture, launcher retries, local and Connect status, and resource totals. The report excludes sign-in details, host names, fingerprints, paths and logs.
-- **Resources** shows usage for the entire app. Each busy logical CPU counts as 100%. Memory includes file cache. Free disk reflects the filesystem shared with HA. A warning appears below 2 GiB free. Projects measures disk space under `/data/home/projects` only, without following symbolic links. The scan runs at most once every five minutes while the page is open. A dash means a sample is pending or unavailable.
+- **Resources** shows usage for the entire app. Each busy logical CPU counts as 100%. Memory includes file cache. Free disk reflects the filesystem shared with HA. A warning appears below 2 GiB free. Storage estimates cover projects (`~/projects`), T3 runtimes (`~/.t3/runtime`), known provider installations and common caches. Custom install paths, worktrees, conversations and other files can use additional space. The scan runs at most once every five minutes while the page is open. A dash means a sample is pending or unavailable.
 - **AI providers** links to setup guides. Check versions and sign-ins under **Settings → Providers** in T3 Code.
-- **T3 Connect** shows the last check and a troubleshooting hint when T3 reports a known failure. SSH works independently.
+- **T3 Connect** shows the last check and a troubleshooting hint when T3 reports a known failure. Use **Refresh status** to request a new check immediately. The countdown shows the remaining time in the app’s 15-minute sign-in window. **Cancel sign-in** stops the pending local request. If you already approved it, check the refreshed status and use **Unlink and sign out** if needed. SSH works independently.
 - **SSH & SFTP** shows the public host fingerprint and number of accepted keys. Enter your LAN address and mapped host port under **Desktop SSH configuration** to copy a client entry. These fields only edit the example.
 - **First project** includes a collapsible **GitHub.com** section with copyable commands. The dashboard checks `gh auth status --hostname github.com` every minute while open. GitHub CLI may contact GitHub.com. **Unverified** means the CLI could not confirm the state.
 

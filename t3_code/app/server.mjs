@@ -19,6 +19,7 @@ const args = ['connect'];
 const assets = new Map([
   ['/', ['text/html', 'index.html']],
   ['/mark.svg', ['image/svg+xml', 'mark.svg']],
+  ['/language.js', ['text/javascript', 'language.js']],
   ['/setup.js', ['text/javascript', 'setup.js']],
   ['/style.css', ['text/css', 'style.css']]
 ]);

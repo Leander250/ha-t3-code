@@ -65,7 +65,7 @@ blocked
 docker exec -i "$supervisor" bash -se <<'EOF'
 set -euo pipefail
 base=http://172.30.32.3:8099
-for asset in /style.css /setup.js /mark.svg; do curl -fsS "$base$asset" >/dev/null; done
+for asset in /style.css /language.js /setup.js /mark.svg; do curl -fsS "$base$asset" >/dev/null; done
 curl -fsS "$base/" >/tmp/dashboard
 for provider in codex claude antigravity; do
   grep -Fq "https://t3.codes/docs/providers-$provider\"" /tmp/dashboard

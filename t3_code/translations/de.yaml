@@ -1,0 +1,9 @@
+configuration:
+  homeassistant_config_access:
+    name: Home-Assistant-Konfigurationsdateien lesen
+    description: T3, Agenten und SSH-/SFTP-Nutzer dürfen /ha/config einschließlich lesbarer Zugangsdaten einsehen. Die Dateien sind schreibgeschützt. Starte die App nach einer Änderung neu.
+  ssh_authorized_keys:
+    name: Öffentliche SSH-Schlüssel
+    description: Trage pro Eintrag einen öffentlichen OpenSSH-Schlüssel ein, um SSH und SFTP für den Benutzer coder zu aktivieren. Eine leere Liste deaktiviert den Server. Gib niemals private Schlüssel ein.
+network:
+  2222/tcp: SSH und SFTP für die Entwicklungsumgebung

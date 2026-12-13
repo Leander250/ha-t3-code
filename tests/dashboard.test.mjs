@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
-async function fixture() {
+async function fixture(language = 'en') {
   const elements = {};
   const data = {
     versions: { app: '0.6.0', bundled: '1.0.0', t3: '1.1.0' }, architecture: 'arm64',
@@ -16,11 +16,15 @@ async function fixture() {
   let poll, delay, tick, now = 100000, fail = false, approve = true;
   const events = {}, calls = [];
   const document = {
+    documentElement: {}, createTreeWalker: () => ({ nextNode: () => false }),
     addEventListener: (name, handler) => { events[name] = handler; },
     getElementById: id => elements[id] ??= { dataset: {}, value: '', removeAttribute(key) { delete this[key]; } },
     querySelector: () => ({}), querySelectorAll: () => []
   };
-  runInNewContext(readFileSync(new URL('../t3_code/app/setup.js', import.meta.url), 'utf8'), {
+  const scripts = ['language.js', 'setup.js'].map(file =>
+    readFileSync(new URL('../t3_code/app/' + file, import.meta.url), 'utf8'));
+  runInNewContext(scripts.join('\n'), {
+    location: { hash: '' }, navigator: { language }, window: { addEventListener() {} }, NodeFilter: {},
     document, AbortSignal, Date: class extends Date { static now() { return now; } },
     confirm: () => approve,
     fetch: async (name, options) => {
@@ -115,4 +119,38 @@ test('polling slows when idle, pauses when hidden and recovers after failure', a
   await poll();
   assert.equal(elements.restart.hidden, false);
   assert.equal(delay(), 2500);
+});
+
+test('German browser locale translates controls, connection errors and recovery', async () => {
+  const { elements, document, data, poll } = await fixture('de-AT');
+  assert.equal(document.documentElement.lang, 'de');
+  assert.equal(elements.health.textContent, 'Keine Antwort');
+  assert.match(elements.diagnostics.textContent, /Lokaler Server: keine Antwort/);
+  assert.match(elements['disk-warning'].textContent, /Weniger als/);
+  data.health = 'healthy';
+  data.status = 'connecting';
+  data.detail = 'The relay name did not resolve. Check DNS on the Home Assistant host.';
+  await poll();
+  assert.equal(elements.badge.textContent, 'Verbindet');
+  assert.match(elements.message.textContent, /Prüfe DNS/);
+});
+
+test('German dashboard translates static text and accessible labels without changing commands', () => {
+  const html = readFileSync(new URL('../t3_code/app/index.html', import.meta.url), 'utf8');
+  const nodes = [...html.matchAll(/>([^<>]+)</g)].map(match => ({ data: match[1] }));
+  const labels = [...html.matchAll(/aria-label="([^"]+)"/g)].map(match => ({
+    getAttribute: () => match[1], setAttribute(key, value) { this.label = value; }
+  }));
+  const walker = { index: 0, nextNode() { return this.currentNode = nodes[this.index++]; } };
+  runInNewContext(readFileSync(new URL('../t3_code/app/language.js', import.meta.url), 'utf8'), {
+    navigator: { language: 'en' }, location: { hash: '#de' }, NodeFilter: {},
+    window: { addEventListener() {} }, document: {
+      documentElement: {}, createTreeWalker: () => walker, querySelectorAll: () => labels
+    }
+  });
+  const text = nodes.map(node => node.data.trim());
+  for (const value of ['Status aktualisieren', 'Anmeldung abbrechen', 'Erstes Projekt', 'gh auth setup-git']) {
+    assert.ok(text.includes(value), value);
+  }
+  for (const label of labels) assert.notEqual(label.label, label.getAttribute());
 });
