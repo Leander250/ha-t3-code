@@ -28,7 +28,7 @@ Use Node.js 24, Docker with Linux containers and Bash. On ARM64 use `linux/arm64
 node --test tests/*.test.mjs
 docker build --platform linux/amd64 -t ha-t3-dev t3_code
 bash tests/smoke.sh
-bash tests/ssh.sh
+bash tests/ssh.sh ha-t3-dev ghcr.io/leander250/ha-t3-code:0.5.0
 bash tests/ha-config.sh
 ```
 
@@ -38,6 +38,6 @@ The configuration test uses sample files and an isolated Docker network (`172.30
 
 Before release, run `bash tests/providers.sh` with internet access. This downloads Codex, Claude Code and Google Antigravity through T3's provider installer in separate disposable containers and checks discovery after container replacement. It uses short-lived local sessions only in those containers. Sign-in and a real thread still require a provider account.
 
-When releasing, refresh stable versions and SHA-256 values for both platforms in [fetch.sh](t3_code/fetch.sh), verify the managed layout and launcher protocol, update the app version and changelog, and push the matching `vX.Y.Z` tag separately after the branch. GitHub Actions tests each platform on a native runner. The tag workflow runs provider tests and publishes one multi-architecture image to GHCR. Verify anonymous pulls for both platforms before creating the GitHub Release.
+When releasing, refresh stable versions and SHA-256 values for both platforms in [fetch.sh](t3_code/fetch.sh), verify the managed layout and launcher protocol, update the app version and changelog, and push the matching `vX.Y.Z` tag separately after the branch. GitHub Actions tests each platform on a native runner. CI takes the previous version from the second changelog entry and tests upgrades on both architectures. The tag workflow refuses to replace existing GHCR tags, runs provider tests and publishes one multi-architecture image to GHCR. Verify anonymous pulls for both platforms before creating the GitHub Release.
 
 The wrapper uses the [MIT license](LICENSE). T3 Code, cloudflared and the other packaged tools retain their own licenses.
