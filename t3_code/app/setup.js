@@ -71,16 +71,26 @@ async function render() {
   const response = await fetch('status', { cache: 'no-store' });
   if (!response.ok) throw Error();
   const data = await response.json();
-  const { status, detail, challenge, busy, error, running, retryAt, versions, haConfig } = data;
+  const { status, detail, challenge, busy, error, running, retryAt, versions, health, haConfig } = data;
   dashboard(data);
+  const local = { healthy: 'Responding', checking: 'Checking…', unresponsive: 'Unresponsive', stopped: 'Stopped' };
+  el('health').textContent = local[health];
+  el('health').dataset.ok = health === 'healthy';
+  el('recovery').textContent = health === 'unresponsive'
+    ? 'Local checks failed three times. If work has stalled, restart T3.' : '';
+  el('restart').hidden = sending || Boolean(busy);
+  el('disk-warning').textContent = Number.isFinite(data.resources.available) && data.resources.available < 2 * 1024 ** 3
+    ? 'Less than 2 GiB free on shared storage. Free space before builds or installs.' : '';
   const linked = ['connected', 'connecting', 'provisioning'].includes(status);
-  el('badge').textContent = !running ? (retryAt ? 'Retrying' : 'Stopped') : busy ? 'Working…' :
+  el('badge').textContent = busy === 'restart' ? 'Restarting' : health === 'unresponsive' ? 'Unresponsive' :
+    !running ? (retryAt ? 'Retrying' : 'Stopped') : busy ? 'Working…' :
     status === 'offline' ? 'Unlinked' : status[0].toUpperCase() + status.slice(1);
-  el('badge').dataset.ok = running && status === 'connected';
-  el('message').textContent = busy === 'link' ? 'Approve this environment with your T3 account.' :
+  el('badge').dataset.ok = health === 'healthy' && status === 'connected';
+  el('message').textContent = busy === 'restart' ? 'Restarting T3…' :
+    health === 'unresponsive' ? 'T3 Connect status may be stale.' : busy === 'link' ? 'Approve this environment with your T3 account.' :
     busy === 'unlink' ? 'Disconnecting…' : !running ?
       (retryAt ? 'Launcher stopped. Retrying in ' + Math.max(0, Math.ceil((retryAt - Date.now()) / 1000)) + ' s.'
-        : 'Launcher stopped after repeated failures. Check free disk space and the app log, then restart the app.')
+        : 'Launcher stopped. Check storage and the app log, then restart T3.')
       : detail || messages[status];
   el('link').hidden = sending || busy || !running || !['offline', 'revoked'].includes(status);
   el('unlink').hidden = sending || busy || !linked;
@@ -94,19 +104,28 @@ async function render() {
     : haConfig === 'unavailable'
       ? 'Access is blocked. Check that Home Assistant mounted /ha/config read-only and the coder account can read it.'
       : 'Access is off. To allow read-only access, enable “Read Home Assistant configuration files” in the app configuration and restart the app.';
-  el('versions').textContent = 'T3 Code ' + versions.t3;
+  el('versions').textContent = 'App ' + versions.app + ' · Active T3 ' + versions.t3 + ' · Bundled ' + versions.bundled;
+  // Allowlist public fields. Never serialize the status payload or sign-in challenge.
+  el('diagnostics').textContent = [
+    el('versions').textContent, 'Architecture: ' + data.architecture,
+    'Launcher: ' + (running ? 'running' : retryAt ? 'retrying' : 'stopped') + ' · retries: ' + data.attempts,
+    'Local server: ' + health, 'T3 Connect: ' + status,
+    'CPU: ' + el('cpu').textContent, 'Memory: ' + el('memory').textContent,
+    'Free disk: ' + el('available').textContent, 'Projects: ' + el('workspace').textContent
+  ].join('\n');
 }
 
 function failed() {
   el('badge').textContent = 'Unavailable';
   el('badge').dataset.ok = false;
   el('message').textContent = 'Cannot refresh the dashboard. Displayed values may be stale.';
-  el('approval').hidden = el('link').hidden = el('unlink').hidden = true;
+  el('restart').hidden = el('approval').hidden = el('link').hidden = el('unlink').hidden = true;
   el('error').textContent = 'Setup unavailable. Reopen this page from Home Assistant.';
 }
-for (const name of ['link', 'unlink']) {
+for (const name of ['link', 'unlink', 'restart']) {
   el(name).onclick = async () => {
     if (sending || (name === 'unlink' && !confirm('Disconnect all T3 Connect clients and sign out? Project files and provider logins will stay here.'))) return;
+    if (name === 'restart' && !confirm('Restart T3? This can interrupt jobs and disconnect clients. SSH stays running.')) return;
     sending = true;
     el(name).hidden = true;
     try {

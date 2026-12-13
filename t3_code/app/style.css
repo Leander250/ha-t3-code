@@ -18,9 +18,9 @@ h1, h2, summary { margin: 0; letter-spacing: -.025em; font-weight: 650; }
 h1 { font-size: 1.55rem; line-height: 1.2; }
 h2 { font-size: 1.09rem; }
 #versions, small { color: var(--muted); font-size: .82rem; display: block; }
-#badge, #ssh-state { margin-left: auto; font-size: .83rem; font-weight: 600; color: var(--muted); padding: 5px 11px; background: var(--line); border-radius: 20px; }
+#badge, #ssh-state, #health { margin-left: auto; font-size: .83rem; font-weight: 600; color: var(--muted); padding: 5px 11px; background: var(--line); border-radius: 20px; }
 [data-ok=true] { color: var(--accent); }
-#badge[data-ok=true], #ssh-state[data-ok=true] { background: var(--tint); color: var(--accent); }
+#health[data-ok=true], #badge[data-ok=true], #ssh-state[data-ok=true] { background: var(--tint); color: var(--accent); }
 section { padding: clamp(16px, 3vw, 24px); border: 1px solid var(--line); border-radius: 16px; background: var(--panel); min-width: 0; }
 dl, dd { margin: 0; font-variant-numeric: tabular-nums; }
 dl { margin: 12px 0; }
@@ -49,7 +49,7 @@ pre { flex: 1; white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0; fo
 .snippet button { background: #254860; font-size: .85rem; padding: 5px 10px; }
 #code { font-size: 1.6rem; letter-spacing: .1em; color: var(--accent); }
 #fingerprint { display: block; overflow-wrap: anywhere; }
-#error { color: light-dark(#a32d32, #ffaeaf); }
+#error, #disk-warning, #recovery { color: light-dark(#a32d32, #ffaeaf); }
 #feedback { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--panel); padding: 8px 18px; border-radius: 10px; }
 [hidden], :empty:is(p,small,#feedback,#ssh-state) { display: none; }
 @media (max-width: 620px) {

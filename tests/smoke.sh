@@ -54,6 +54,8 @@ inside sh -ec '
   test "$(pgrep -P "$launcher" -x t3)" = "$(jq -r .pid ~/.t3/userdata/server-runtime.json)"
 '
 ready
+# Damage the disposable runtime before restarting, leaving the workspace intact.
+inside sh -ec 'rm "$(readlink ~/.local/bin/t3)" && printf "{" >~/.t3/runtime/service-state.json'
 docker restart "$id"
 ready
 test "$identity" = "$(inside cat /data/home/.t3/userdata/environment-id)"

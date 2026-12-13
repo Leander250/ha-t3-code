@@ -23,7 +23,17 @@
       <div><dt>Free disk</dt><dd id="available">—</dd></div>
       <div><dt>Projects</dt><dd id="workspace">—</dd></div>
     </dl>
+    <p id="disk-warning" role="alert"></p>
     <small>100% CPU equals one core. Project size refreshes every five minutes.</small>
+  </section>
+  <section>
+    <h2>Local T3 server <span id="health">Checking…</span></h2>
+    <p id="recovery" role="alert"></p>
+    <button id="restart" class="secondary" hidden>Restart T3</button>
+    <details>
+      <summary>Diagnostics</summary>
+      <div class="snippet"><pre id="diagnostics"></pre><button data-copy="diagnostics">Copy diagnostics</button></div>
+    </details>
   </section>
   <div class="grid">
     <section>

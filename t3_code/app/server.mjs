@@ -1,4 +1,4 @@
-import { supervise } from './launcher.mjs';
+import { supervise, killGroup } from './launcher.mjs';
 import { resources } from './resources.mjs';
 import { accounts } from './accounts.mjs';
 import http from 'node:http';
@@ -10,7 +10,9 @@ import { allowed, diagnostic, phase, prompt } from './connect.mjs';
 import { prepare } from './runtime.mjs';
 
 const home = process.env.HOME;
-const sync = prepare(home);
+const app = fs.readFileSync('/opt/config.yaml', 'utf8').match(/^version: "([\d.]+)"/m)[1];
+const bundled = fs.readFileSync('/opt/seed/t3/.install-complete', 'utf8').trim();
+let sync, health = 'checking';
 const cli = home + '/.local/bin/t3';
 const args = ['connect'];
 const assets = new Map([
@@ -28,6 +30,7 @@ async function refresh() {
   reading = Promise.resolve().then(async () => {
     detail = null;
     try {
+      if (!sync) throw Error();
       sync();
       const { stdout } = await promisify(execFile)(cli, [...args, 'status', '--json'], { timeout: 15000 });
       const state = JSON.parse(stdout);
@@ -40,15 +43,33 @@ async function refresh() {
 }
 
 const launcher = supervise(() => {
+  // Check the managed runtime only between launches, never during a live update.
+  sync = null;
+  sync = prepare(home);
+  health = 'checking';
   // A killed launcher can leave its server holding the port and runtime lock.
   // Give each launcher its own process group, separate from SSH and ingress.
   const child = spawn(cli, ['__service-launcher'], { stdio: 'ignore', detached: true });
+  let timer, closed = false, misses = 0;
+  async function probe() {
+    try {
+      const response = await fetch('http://127.0.0.1:3773/', {
+        signal: AbortSignal.timeout(3000), redirect: 'error'
+      });
+      await response.arrayBuffer();
+      if (!response.ok) throw Error();
+      misses = 0;
+    } catch { misses++; }
+    if (closed) return;
+    health = misses === 0 ? 'healthy' : misses >= 3 ? 'unresponsive' : 'checking';
+    timer = setTimeout(probe, 10000);
+  }
+  timer = setTimeout(probe, 3000);
   child.once('close', (code, signal) => {
-    if (!child.pid || (!signal && code === 0)) return;
-    try { process.kill(-child.pid, 'SIGTERM'); }
-    catch (error) {
-      if (error.code !== 'ESRCH') console.warn('Could not stop the old T3 process group.');
-    }
+    closed = true;
+    clearTimeout(timer);
+    health = 'stopped';
+    if (signal || code !== 0) killGroup(child, 'SIGTERM');
   });
   return child;
 });
@@ -57,6 +78,11 @@ async function change(action) {
   busy = action;
   error = challenge = null;
   try {
+    if (action === 'restart') {
+      await launcher.stop();
+      if (!stopping) launcher.start();
+      return;
+    }
     await refresh();
     if (action === 'link') {
       if (!['offline', 'revoked'].includes(status)) throw Error();
@@ -82,7 +108,8 @@ async function change(action) {
       if (status !== 'offline') throw Error();
     }
   } catch {
-    error = action === 'link' ? 'Sign-in failed or expired. Check your connection and try again.'
+    error = action === 'restart' ? 'Cannot restart T3. Check storage and the app log.'
+      : action === 'link' ? 'Sign-in failed or expired. Check your connection and try again.'
       : 'Sign-out could not be confirmed. Check your T3 Connect account and revoke access there if necessary.';
   } finally {
     login = challenge = busy = null;
@@ -115,19 +142,22 @@ const server = http.createServer((req, res) => {
       .end(fs.readFileSync(new URL(file, import.meta.url)));
   }
   if (req.method === 'GET' && req.url === '/status') {
-    const versions = { t3: 'unknown' };
+    const service = launcher.status();
+    const versions = { app, bundled, t3: 'unknown' };
     try {
+      if (!sync) throw Error();
       const version = fs.readlinkSync(cli).split('/').at(-2);
       if (/^\d+\.\d+\.\d+[\w.+-]*$/.test(version)) versions.t3 = version;
     } catch { /* Runtime replacement in progress. */ }
     return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
-      status, detail, checkedAt, versions, ...launcher.status(), busy, challenge, error,
+      status, detail, checkedAt, versions, architecture: process.arch,
+      health: service.running ? health : 'stopped', ...service, busy, challenge, error,
       accounts: accounts(), resources: resources(),
       ssh: sshStatus(), haConfig: process.env.HA_CONFIG_ACCESS ?? 'off'
     }));
   }
-  if (req.method === 'POST' && ['/link', '/unlink'].includes(req.url)) {
-    if (busy) return res.writeHead(409).end();
+  if (req.method === 'POST' && ['/link', '/unlink', '/restart'].includes(req.url)) {
+    if (busy || stopping) return res.writeHead(409).end();
     void change(req.url.slice(1));
     return res.writeHead(202).end();
   }

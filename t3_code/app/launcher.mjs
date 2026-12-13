@@ -1,9 +1,22 @@
+export function killGroup(child, signal) {
+  if (!child.pid) return;
+  try { process.kill(-child.pid, signal); }
+  catch (error) {
+    if (error.code !== 'ESRCH') console.warn('Could not stop the old T3 process group.');
+  }
+}
+
 // Only supervise the launcher. T3 owns its child server and update handoffs.
 export function supervise(launch, delays = [5000, 15000, 60000], stableMs = 300000) {
   let child, retry, stable, attempts = 0, retryAt = null;
   function start() {
     if (child || retry) return;
-    const current = launch();
+    let current;
+    try { current = launch(); }
+    catch {
+      console.error('Cannot prepare T3. Check storage and restart T3 from the dashboard.');
+      return;
+    }
     child = current;
     stable = setTimeout(() => { attempts = 0; }, stableMs);
     current.on('error', () => console.error('Cannot execute T3 launcher.'));
@@ -12,7 +25,7 @@ export function supervise(launch, delays = [5000, 15000, 60000], stableMs = 3000
       clearTimeout(stable);
       child = null;
       if (attempts >= delays.length) {
-        console.error('T3 launcher retry limit reached. Check storage and restart the app.');
+        console.error('T3 launcher retry limit reached. Check storage and restart T3 from the dashboard.');
         return;
       }
       const delay = delays[attempts++];
@@ -35,8 +48,12 @@ export function supervise(launch, delays = [5000, 15000, 60000], stableMs = 3000
     if (!current) return;
     // A failed spawn still emits close after error.
     const closed = new Promise(resolve => current.once('close', resolve));
+    // The launcher may be waiting for a frozen server in its detached group.
+    const force = setTimeout(() => killGroup(current, 'SIGKILL'), 8000);
     current.kill('SIGTERM');
     await closed;
+    clearTimeout(force);
+    killGroup(current, 'SIGKILL');
   }
 
   return { start, stop, status: () => ({ running: Boolean(child), attempts, retryAt }) };

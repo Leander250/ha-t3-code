@@ -77,7 +77,7 @@ for i in {1..20}; do
   if jq -e --arg fp "$fingerprint" '
     .ssh == {state:"running",keys:1,fingerprint:$fp} and
     .accounts == {github:"signed-out"} and
-    (.versions | keys == ["t3"]) and (.versions.t3 | test("^[0-9]")) and
+    (.versions.app | test("^[0-9]")) and .versions.bundled == .versions.t3 and .health == "healthy" and (.versions.t3 | test("^[0-9]")) and
     .resources.memory > 0 and .resources.available > 0 and
     (.resources.cpu | type == "number") and (.resources.workspace | type == "number") and
     .status == "offline" and .checkedAt > 0 and .attempts == 0
@@ -88,6 +88,28 @@ jq '{ssh:.ssh.state,accounts,resources,status}' /tmp/status
 exit 1
 EOF
 docker exec "$supervisor" sh -ec 'printf "[172.30.32.3]:2222 %s\n" "$(cat /data/ssh/ssh_host_ed25519_key.pub)" >/known'
+remote 'test ! -r /ha/config/configuration.yaml'
+
+# Freeze just the server. Ingress must detect it and recover without cycling SSH.
+sshd=$(docker exec "$id" cat /run/sshd.pid)
+coder 'kill -STOP "$(jq -r .pid /data/home/.t3/userdata/server-runtime.json)"'
+docker exec -i "$supervisor" bash -se <<'EOF'
+set -euo pipefail
+base=http://172.30.32.3:8099
+wait_health() {
+  for i in {1..55}; do
+    if curl -fsS "$base/status" | jq -e --arg h "$1" '.running and .health == $h' >/dev/null; then return; fi
+    sleep 1
+  done
+  echo "Timed out waiting for $1"
+  exit 1
+}
+wait_health unresponsive
+test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$base/restart")" = 403
+test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'X-T3-Setup: 1' "$base/restart")" = 202
+wait_health healthy
+EOF
+test "$sshd" = "$(docker exec "$id" cat /run/sshd.pid)"
 remote 'test ! -r /ha/config/configuration.yaml'
 
 options '{"homeassistant_config_access":true}'

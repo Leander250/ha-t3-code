@@ -36,7 +36,9 @@ For public repositories you can use `git clone` with an HTTPS URL without signin
 
 Choose **Open Web UI** in Home Assistant. The dashboard uses the same admin-only ingress as setup.
 
-- **Resources** shows usage for the entire app. Each busy logical CPU counts as 100%. Memory includes file cache. Free disk reflects the filesystem shared with HA. Projects measures disk space under `/data/home/projects` only, without following symbolic links. The scan runs at most once every five minutes while the page is open. A dash means a sample is pending or unavailable.
+- **Local T3 server** checks the loopback HTTP server every 10 seconds, with a three-second timeout. Three consecutive failures show **Unresponsive**, even if the launcher is running. Slow checks alone never restart a job. **Restart T3** stops the launcher and server, resets retries and checks the runtime again. It can interrupt active jobs and disconnect clients. SSH and ingress stay up.
+- Open **Diagnostics** and choose **Copy diagnostics** to share versions, architecture, launcher retries, local and Connect status, and resource totals. The report excludes sign-in details, host names, fingerprints, paths and logs.
+- **Resources** shows usage for the entire app. Each busy logical CPU counts as 100%. Memory includes file cache. Free disk reflects the filesystem shared with HA. A warning appears below 2 GiB free. Projects measures disk space under `/data/home/projects` only, without following symbolic links. The scan runs at most once every five minutes while the page is open. A dash means a sample is pending or unavailable.
 - **AI providers** links to setup guides. Check versions and sign-ins under **Settings → Providers** in T3 Code.
 - **T3 Connect** shows the last check and a troubleshooting hint when T3 reports a known failure. SSH works independently.
 - **SSH & SFTP** shows the public host fingerprint and number of accepted keys. Enter your LAN address and mapped host port under **Desktop SSH configuration** to copy a client entry. These fields only edit the example.
@@ -99,9 +101,9 @@ A retry can need your input or be declined. Even in Auto mode, a job can wait ov
 
 ## Updates and storage
 
-Use T3's [update controls](https://t3.codes/docs/updating) for the remote server and supported provider installations. Follow the vendor's instructions for custom installations. The dashboard reports the T3 server version and may take 30 seconds to refresh.
+Use T3's [update controls](https://t3.codes/docs/updating) for the remote server and supported provider installations. Follow the vendor's instructions for custom installations. The dashboard shows the app, active T3 and bundled T3 versions and may take 30 seconds to refresh.
 
-Home Assistant updates the container and its remaining tools. On startup, the bundled T3 server initializes empty storage and replaces older stable server versions. Newer installed versions are kept. The launcher and managed directory layout are internal T3 interfaces that could change in a future release.
+Home Assistant updates the container and its remaining tools. On startup, the bundled T3 server initializes empty storage and replaces older stable server versions. Healthy newer installations and pending updates are kept. If the selected executable or install marker is missing, or the state is unreadable JSON, the app falls back to the bundle. Replaced files are saved with a `.damaged-…` suffix under `~/.t3/runtime` or its `versions` directory. If this recovers an older version, check compatibility with your data before resuming work. The launcher and managed directory layout are internal T3 interfaces that could change in a future release.
 
 The private home at `/data/home` includes projects, provider logins, T3 history and downloaded runtimes. Protect backups like credentials and allow space for repositories and build artifacts. Push important commits separately. Removing the app can remove all local data.
 
@@ -130,7 +132,7 @@ This refreshes the terminal shortcut once. Repeat after a managed update if need
 - **Unlinked** means the local server is ready for account setup. If approval expires, start a new sign-in.
 - **Connecting** means the link exists while T3 checks the tunnel. Check outbound connectivity, the account’s host limit and [T3 Connect troubleshooting](https://t3.codes/docs/remote-access). No router port forwarding is required.
 - To disconnect, choose **Unlink and sign out**. Check your T3 account for any remaining registration. This leaves projects and independent provider credentials intact. To remove those logins too, sign out of providers in T3 and run `gh auth logout` in the remote terminal before unlinking.
-- If the launcher exits unexpectedly, the app retries after 5, 15 and 60 seconds. Five minutes of stable operation resets the retry count. A recovery can interrupt running work. If retries run out, check free disk space and the app log, then restart this app. An app restart can interrupt work. Before a major change, save project work and back up the app. Avoid forcing an older T3 binary onto a newer database.
+- If the launcher exits unexpectedly, the app retries after 5, 15 and 60 seconds. Five minutes of stable operation resets the retry count. A recovery can interrupt running work. If retries run out, check free disk space and the app log, then choose **Restart T3** on the dashboard. An app restart can interrupt work. Before a major change, save project work and back up the app. Avoid forcing an older T3 binary onto a newer database.
 - If a provider reports a sandbox limitation, keep Protection mode on. Review the thread’s permission requirements and use a separate machine for work requiring host privileges.
 
 This app shares host resources and can reach network services. It has no Docker socket, host SSH service or HA API permission.

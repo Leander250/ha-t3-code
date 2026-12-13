@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+
+- Recover missing T3 executables, incomplete installs and corrupt runtime state on startup. Save damaged files and keep projects and credentials in place.
+- Check local server health independently of T3 Connect. Restart T3 from the dashboard without restarting SSH. This can interrupt active jobs.
+- Warn below 2 GiB of shared free space. Show app, bundled and active T3 versions and copy sanitized diagnostics.
+- Test upgrades from the previous published image on both architectures and guard published image tags against reuse.
+
+Includes T3 Code 0.1.16 and cloudflared 2026.12.0. No new permissions or configuration options. Back up the app and wait for active jobs to finish before upgrading. See [dashboard recovery controls](DOCS.md#dashboard).
+
 ## 0.5.0
 
 - Add 64-bit ARM (aarch64) support alongside amd64. Home Assistant selects the matching image automatically.
