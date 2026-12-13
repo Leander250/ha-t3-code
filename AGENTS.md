@@ -2,6 +2,7 @@
 
 ## Commits
 
+- Always commit the repository changes you make before handing back the task, unless the user explicitly asks you to leave them uncommitted.
 - Split work into separate commits when the changes can be reviewed independently. Keep each change with its tests and keep every commit buildable.
 - Review the staged diff and include new files. Keep unrelated work out of the commits.
 
