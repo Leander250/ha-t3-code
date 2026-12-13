@@ -39,20 +39,22 @@ inside sh -ec '
   t3 project add "$PWD/smoke"
 '
 identity=$(inside cat /data/home/.t3/userdata/environment-id)
+# Match the final arguments even when QEMU prefixes the command under emulation.
+launcher_pattern='(^| )/data/home/\.local/bin/t3 __service-launcher$'
 # Exercise a real crash, including the orphaned server still holding the port.
-inside sh -ec 'kill -KILL "$(pgrep -f "^/data/home/.local/bin/t3 __service-launcher$")"'
+inside sh -ec 'kill -KILL "$(pgrep -f "$1")"' sh "$launcher_pattern"
 for i in {1..30}; do
   if inside sh -ec '
     pid=$(jq -r .pid ~/.t3/userdata/server-runtime.json)
-    launcher=$(pgrep -f "^/data/home/.local/bin/t3 __service-launcher$")
+    launcher=$(pgrep -f "$1")
     test "$(ps -o ppid= -p "$pid" | tr -d " ")" = "$launcher"
-  ' 2>/dev/null; then break; fi
+  ' sh "$launcher_pattern" 2>/dev/null; then break; fi
   sleep 1
 done
 inside sh -ec '
-  launcher=$(pgrep -f "^/data/home/.local/bin/t3 __service-launcher$")
+  launcher=$(pgrep -f "$1")
   test "$(pgrep -P "$launcher" -x t3)" = "$(jq -r .pid ~/.t3/userdata/server-runtime.json)"
-'
+' sh "$launcher_pattern"
 ready
 # Damage the disposable runtime before restarting, leaving the workspace intact.
 inside sh -ec 'rm "$(readlink ~/.local/bin/t3)" && printf "{" >~/.t3/runtime/service-state.json'
