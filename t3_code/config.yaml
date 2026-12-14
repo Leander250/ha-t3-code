@@ -1,5 +1,5 @@
 name: T3 Code
-version: "0.8.0"
+version: "0.8.1b1"
 slug: t3_code
 description: Run a private T3 Code environment and choose your AI providers in T3
 url: https://github.com/Leander250/ha-t3-code
@@ -14,6 +14,14 @@ ingress: true
 ingress_port: 8099
 panel_admin: true
 panel_icon: mdi:console
+# Supervisor matches absolute paths under /data/{addons,apps}/data/<slug>.
+backup_exclude:
+  - "/data/*/data/*/home/.npm/_cacache"
+  - "/data/*/data/*/home/.t3/caches/npm/*/_cacache"
+  - "/data/*/data/*/home/.cache/pip"
+  - "/data/*/data/*/home/.cache/JetBrains/Toolbox/download/*.tar.gz"
+  - "/data/*/data/*/home/.cache/JetBrains/RemoteDev/dist"
+  - "/data/*/data/*/home/.cache/JetBrains/IntelliJIdea*/index"
 map:
   - type: homeassistant_config
     path: /ha/config
