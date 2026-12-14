@@ -9,6 +9,7 @@
 ## Test deployments
 
 - After every app change, give the build a new, unused prerelease version and deploy it to my Home Assistant instance for evaluation before publishing. Keep the version in the app configuration, dashboard and changelog in sync.
+- Commit prerelease app changes on a development branch. Home Assistant reads `t3_code/config.yaml` from `main` for the public app store. Keep `t3_code/` on `main` at the published version until the release is authorized and ready to publish.
 - Use the separate local **T3 Code Test** app (`local_t3_code_test`), its own data volume and no conflicting host ports. Preserve the stable app, its settings and its data. Back up an existing test installation before updating it.
 - Stage the committed `t3_code/` files under the HA `local_apps/t3_code_test/` share. In the staged manifest only, use `name: T3 Code Test`, `slug: t3_code_test`, `stage: experimental`, `boot: manual` and `2222/tcp: null` under `ports`. Omit `image` so Supervisor builds from source. Use numbered beta versions like `0.8.0b1`. Copy the manifest last.
 - Run the relevant checks, refresh the local app store, install or update the test app and verify its installed version, running state and dashboard health. Report the test version and where to open it. If deployment fails, explain the blocker and hold publication.
