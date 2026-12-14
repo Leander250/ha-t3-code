@@ -1,9 +1,5 @@
 # Changelog
 
-## 0.8.1b1
-
-- Reduce Home Assistant backup size by skipping npm and pip package caches, JetBrains IDE downloads, and IntelliJ IDEA indexes. These files are downloaded or rebuilt as needed after a restore. See [Back up and restore](DOCS.md#back-up-and-restore).
-
 ## 0.8.0
 
 - Restrict T3 to a chosen number of CPU cores and optionally stop it after sustained high memory use. A memory stop interrupts jobs and requires a manual T3 restart.
