@@ -16,6 +16,10 @@ rest:
       - name: T3 Code local server
         unique_id: t3_code_local_server
         value_template: "{{ value_json.server }}"
+      - name: T3 Code active threads
+        unique_id: t3_code_active_threads
+        state_class: measurement
+        value_template: "{{ value_json.activeThreads if value_json.activeThreads is number else none }}"
       - name: T3 Code CPU
         unique_id: t3_code_cpu
         unit_of_measurement: "%"

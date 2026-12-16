@@ -14,7 +14,7 @@ async function fixture(language = 'en') {
     challenge: { url: 'https://private', code: 'private' }, error: 'private', detail: 'private'
   };
   let poll, delay, tick, now = 100000, fail = false, approve = true;
-  const events = {}, calls = [];
+  const events = {}, calls = [], prompts = [];
   const document = {
     documentElement: {}, createTreeWalker: () => ({ nextNode: () => false }),
     addEventListener: (name, handler) => { events[name] = handler; },
@@ -26,11 +26,11 @@ async function fixture(language = 'en') {
   runInNewContext(scripts.join('\n'), {
     location: { hash: '' }, navigator: { language }, window: { addEventListener() {} }, NodeFilter: {},
     document, AbortSignal, Date: class extends Date { static now() { return now; } },
-    confirm: () => approve,
+    confirm: message => { prompts.push(message); return approve; },
     fetch: async (name, options) => {
       calls.push(name);
       if (fail) throw Error();
-      if (name !== 'status') {
+      if (name !== 'status' && name !== 'activity') {
         assert.equal(options.method, 'POST');
         assert.equal(options.headers['X-T3-Setup'], '1');
       }
@@ -41,7 +41,7 @@ async function fixture(language = 'en') {
     setTimeout: (callback, ms) => { poll = callback; delay = ms; }
   });
   await new Promise(resolve => setImmediate(resolve));
-  return { elements, data, poll, calls, document, events, delay: () => delay,
+  return { elements, data, poll, calls, prompts, document, events, delay: () => delay,
     advance(ms) { now += ms; tick(); }, fail(value) { fail = value; }, approve(value) { approve = value; } };
 }
 
@@ -99,6 +99,20 @@ test('linking, cancellation, expiry and sign-out update the controls immediately
   await elements.unlink.onclick();
   assert.deepEqual(calls.slice(-2), ['unlink', 'status']);
   assert.equal(elements.unlink.hidden, true);
+});
+
+test('restart checks current activity, respects cancellation and warns if unknown', async () => {
+  const { data, elements, approve, calls, prompts } = await fixture();
+  data.activeThreads = 2;
+  approve(false);
+  await elements.restart.onclick();
+  assert.match(prompts[0], /threads.*: 2/);
+  assert.deepEqual(calls.slice(-2), ['activity', 'status']);
+  data.activeThreads = null;
+  approve(true);
+  await elements.restart.onclick();
+  assert.match(prompts[1], /Could not check/);
+  assert.deepEqual(calls.slice(-3), ['activity', 'restart', 'status']);
 });
 
 test('polling slows when idle, pauses when hidden and recovers after failure', async () => {

@@ -169,20 +169,35 @@ function failed() {
   el('restart').hidden = el('approval').hidden = el('link').hidden = el('unlink').hidden = true;
   el('error').textContent = translate('Setup unavailable. Reopen this page from Home Assistant.');
 }
+async function confirmRestart() {
+  let count;
+  try {
+    const response = await fetch('activity', { cache: 'no-store', signal: AbortSignal.timeout(3000) });
+    if (response.ok) count = (await response.json()).activeThreads;
+  } catch { /* A stalled server must remain restartable. */ }
+  const warning = Number.isSafeInteger(count) && count >= 0
+    ? translate('Unfinished threads (including queued and waiting)') + ': ' + count
+    : translate('Could not check for unfinished threads.');
+  return confirm(warning + '\n\n' + translate('Restart T3? This can interrupt jobs and disconnect clients. SSH stays running.'));
+}
+
 for (const name of ['link', 'unlink', 'restart', 'cancel', 'refresh']) {
   el(name).onclick = async () => {
     if (sending || (name === 'unlink' && !confirm(translate('Disconnect all T3 Connect clients and sign out? Project files and provider logins will stay here.')))) return;
-    if (name === 'restart' && !confirm(translate('Restart T3? This can interrupt jobs and disconnect clients. SSH stays running.'))) return;
     sending = true;
     generation++;
     clearTimeout(timer);
     el(name).disabled = true;
     let ok = false;
     try {
-      const response = await fetch(name, {
-        method: 'POST', headers: { 'X-T3-Setup': '1' }, signal: AbortSignal.timeout(20000)
-      });
-      ok = response.ok || response.status === 409;
+      if (name === 'restart' && !await confirmRestart()) {
+        ok = true;
+      } else {
+        const response = await fetch(name, {
+          method: 'POST', headers: { 'X-T3-Setup': '1' }, signal: AbortSignal.timeout(20000)
+        });
+        ok = response.ok || response.status === 409;
+      }
     } catch { /* Refresh the actual state before reporting a failed request. */ }
     finally {
       sending = false;

@@ -92,6 +92,23 @@ EOF
 docker exec "$supervisor" sh -ec 'printf "[172.30.32.3]:2222 %s\n" "$(cat /data/ssh/ssh_host_ed25519_key.pub)" >/known'
 remote 'test ! -r /ha/config/configuration.yaml'
 
+# Count distinct unfinished threads in a separate fixture, never the live database.
+docker exec -i -u coder -e HOME=/tmp/activity "$id" python3 -I - <<'PY'
+from pathlib import Path
+import sqlite3
+db = Path.home() / '.t3/userdata/statev2.sqlite'
+db.parent.mkdir(parents=True)
+with sqlite3.connect(db) as conn:
+    conn.executescript('''
+        CREATE TABLE orchestration_v2_projection_runs (thread_id TEXT, status TEXT);
+        CREATE INDEX orchestration_v2_projection_runs_recovery_idx
+          ON orchestration_v2_projection_runs(status, thread_id);
+        INSERT INTO orchestration_v2_projection_runs VALUES
+          ('a','running'), ('a','queued'), ('b','waiting'), ('c','completed'), ('d','failed');
+    ''')
+PY
+test "$(docker exec -u coder -e HOME=/tmp/activity "$id" python3 -I /opt/app/activity.py)" = 2
+
 # Freeze just the server. Ingress must detect it and recover without cycling SSH.
 sshd=$(docker exec "$id" cat /run/sshd.pid)
 coder 'kill -STOP "$(jq -r .pid /data/home/.t3/userdata/server-runtime.json)"'
@@ -107,9 +124,11 @@ wait_health() {
   exit 1
 }
 wait_health unresponsive
+curl -fsS "$base/activity" | jq -e 'has("activeThreads") and .activeThreads == null' >/dev/null
 test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$base/restart")" = 403
 test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'X-T3-Setup: 1' "$base/restart")" = 202
 wait_health healthy
+curl -fsS "$base/activity" | jq -e '. == {activeThreads:0}' >/dev/null
 curl -fsS "$base/status" | jq -e '.history.restarts == 1' >/dev/null
 EOF
 test "$sshd" = "$(docker exec "$id" cat /run/sshd.pid)"
@@ -169,7 +188,7 @@ coder '
   test "$(curl -s -o /dev/null -w "%{http_code}" "$url")" = 403
   test "$(curl -s -o /dev/null -w "%{http_code}" -H "X-T3-Metrics: invalid" "$url")" = 403
   curl -fsS -H "X-T3-Metrics: abcdefghijklmnopqrstuvwxyz123456" "$url" |
-    jq -e "keys == [\"anonymous\",\"available\",\"connection\",\"cpu\",\"launcher\",\"memory\",\"server\"]"
+    jq -e "keys == [\"activeThreads\",\"anonymous\",\"available\",\"connection\",\"cpu\",\"launcher\",\"memory\",\"server\"]"
 '
 for folder in alias ../nested; do
   options "{\"homeassistant_config_access\":true,\"homeassistant_directories\":[\"$folder\"]}"

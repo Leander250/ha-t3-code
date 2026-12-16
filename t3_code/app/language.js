@@ -6,6 +6,8 @@ const language = ['#de', '#en'].includes(location.hash)
 window.addEventListener('hashchange', () => location.reload());
 
 const german = new Map([
+  ['Unfinished threads (including queued and waiting)', 'Offene Threads (einschließlich Warteschlange und Rückfragen)'],
+  ['Could not check for unfinished threads.', 'Offene Threads konnten nicht geprüft werden.'],
   ['Anonymous memory', 'Anonymer Speicher'], ['of stop threshold', 'der Speichergrenze'],
   ['CPU cores', 'CPU-Kerne'], ['Memory stop', 'Speichergrenze'], ['Metrics enabled', 'Messwerte aktiviert'],
   ['T3 stopped at the memory threshold. Free memory before restarting.', 'T3 wurde an der Speichergrenze gestoppt. Gib vor dem Neustart Arbeitsspeicher frei.'],

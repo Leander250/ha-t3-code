@@ -41,6 +41,18 @@ let login, busy, challenge, error, stopping, cancelled, expiresAt;
 let status = 'starting';
 let reading, detail, checkedAt;
 
+let activity;
+function activeThreads() {
+  if (health !== 'healthy' || !launcher.status().running) return Promise.resolve(null);
+  // Share concurrent probes, but never use a cached count for a restart.
+  activity ??= promisify(execFile)('/usr/bin/python3', ['-I', '/opt/app/activity.py'],
+    { timeout: 1500, maxBuffer: 4096 })
+    .then(({ stdout }) => Number(stdout.trim()))
+    .catch(() => null)
+    .finally(() => { activity = null; });
+  return activity;
+}
+
 async function refresh() {
   if (reading) return reading;
   reading = Promise.resolve().then(async () => {
@@ -171,7 +183,7 @@ function sshStatus() {
   return { state: running ? 'running' : 'stopped', keys: Number(count), fingerprint };
 }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -184,7 +196,7 @@ const server = http.createServer((req, res) => {
     return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
       connection: status, server: running ? health : 'stopped',
       launcher: running ? 'running' : memoryStopped ? 'memory_stop' : retryAt ? 'retrying' : 'stopped',
-      ...metrics()
+      ...metrics(), activeThreads: await activeThreads()
     }));
   }
   if (!allowed(req)) return res.writeHead(403).end();
@@ -192,6 +204,10 @@ const server = http.createServer((req, res) => {
     const [mime, file] = assets.get(req.url);
     return res.writeHead(200, { 'Content-Type': mime + '; charset=utf-8' })
       .end(fs.readFileSync(new URL(file, import.meta.url)));
+  }
+  if (req.method === 'GET' && req.url === '/activity') {
+    const count = await activeThreads();
+    return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ activeThreads: count }));
   }
   if (req.method === 'GET' && req.url === '/status') {
     const service = launcher.status();
