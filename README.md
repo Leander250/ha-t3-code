@@ -42,6 +42,8 @@ The configuration test uses sample files and an isolated Docker network (`172.30
 
 Before release, run `bash tests/providers.sh` with internet access. This downloads Codex, Claude Code and Google Antigravity through T3's provider installer in separate disposable containers and checks discovery after container replacement. It uses short-lived local sessions only in those containers. Sign-in and a real thread still require a provider account.
 
+The Codex test restores a cold archive into a fresh volume using the cache exclusions from the manifest. It verifies project files, identity, T3 history, provider discovery and IntelliJ Local History. Verify Supervisor backup behavior separately on the test app.
+
 The weekly **Check bundled dependencies** workflow compares T3 and cloudflared pins with stable releases and the Docker base with the latest Node LTS major. Run `node .github/check-dependencies.mjs` for the same read-only report. Review compatibility before changing a major version.
 
 When releasing, refresh stable versions and SHA-256 values for both platforms in [fetch.sh](t3_code/fetch.sh), verify the managed layout and launcher protocol, update the app version and changelog, and push the matching `vX.Y.Z` tag separately after the branch. GitHub Actions tests each platform on a native runner. CI takes the first earlier stable version in the changelog and tests upgrades on both architectures. The tag workflow refuses to replace existing GHCR tags, runs provider tests and publishes one multi-architecture image to GHCR. Verify anonymous pulls for both platforms before creating the GitHub Release.

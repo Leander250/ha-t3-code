@@ -38,7 +38,9 @@ Starte einen kurzen Testauftrag. Prüfe vor unbeaufsichtigten Aufträgen die Ber
 
 ## Dashboard und Wiederherstellung
 
-- **Ressourcen** zeigt CPU, Arbeitsspeicher, freien Speicher und die Laufzeit der App. Die Speicherwerte für Projekte, T3-Laufzeiten, Anbieter und Zwischenspeicher sind Schätzungen. Eigene Installationspfade und zusätzliche Dateien sind möglicherweise nicht erfasst. Unter 2 GiB freiem Speicher erscheint eine Warnung.
+- Vor **T3 neu starten** zählt die App die offenen Threads in der lokalen T3-Datenbank mit reinem Lesezugriff. Dazu gehören auch Aufträge in der Warteschlange und Threads, die auf Eingaben warten. Die Zahl ist eine Momentaufnahme. Bei fehlgeschlagener Prüfung erscheint eine Warnung. Ein App-Neustart oder ein Stopp an der Speichergrenze erfolgt ohne diese Abfrage.
+- **Letzte Ereignisse seit App-Start** zeigt bis zu 20 Ereignisse mit Zeitstempel an, darunter Verbindungsprobleme, Launcher-Fehler, Reparaturen und Speicherstopps. Ein Neustart von T3 erhält die Liste. Ein Neustart der App leert sie.
+- **Ressourcen** zeigt CPU, Arbeitsspeicher, freien Speicher und die Laufzeit der App. Die Speicherwerte für Projekte, T3-Laufzeiten, Anbieter und Zwischenspeicher sind Schätzungen. Eigene Installationspfade und zusätzliche Dateien sind möglicherweise nicht erfasst. Der anonyme Speicher wird separat und bei gesetzter Grenze auch als Prozentwert angezeigt. Die Größen der Verzeichnisse werden nur bei geöffnetem Dashboard ermittelt. Unter 2 GiB freiem Speicher erscheint eine Warnung.
 - **Verbindungsverlauf seit App-Start** zeigt die letzte erfolgreiche Prüfung, Verbindungsabbrüche einschließlich Abmeldungen und Launcher-Neustarts. Ein Neustart der App setzt diese Werte zurück.
 - **Lokaler T3-Server** prüft die Erreichbarkeit unabhängig von T3 Connect. Nach drei fehlgeschlagenen Prüfungen erscheint **Keine Antwort**. **T3 neu starten** kann laufende Aufträge unterbrechen. SSH und die Weboberfläche bleiben erreichbar.
 - **Diagnose kopieren** kopiert Versionen, Architektur, Status und Ressourcenwerte ohne Anmeldecodes oder SSH-Schlüssel.
@@ -46,6 +48,8 @@ Starte einen kurzen Testauftrag. Prüfe vor unbeaufsichtigten Aufträgen die Ber
 ## Ressourcen und Meldungen
 
 **CPU-Kerne für T3** begrenzt die CPU-Zuordnung des Launchers und seiner Kindprozesse. Programme können die Zuordnung ändern. **T3 an der Speichergrenze stoppen** hält T3 nach drei erhöhten Messwerten im Abstand von fünf Sekunden an. Der Grenzwert gilt ab 512 MiB und bezieht sich auf anonymen Speicher der App ohne Dateicache. Kurze Spitzen sind möglich. Aufträge können abbrechen. Gib Speicher frei und wähle anschließend **T3 neu starten**. Null deaktiviert die jeweilige Funktion. Starte die App nach Änderungen neu.
+
+Bei einem bestehenden Paket kannst du die Sensoren für offene Threads und anonymen Speicher ergänzen. Behalte Hostnamen und Schlüssel bei, prüfe die Konfiguration und starte Home Assistant neu. Die Schnittstelle liefert nur die Anzahl der Threads. Bei fehlgeschlagener Abfrage bleibt der Wert unbekannt.
 
 Für Sensoren und dauerhafte Meldungen kannst du das [optionale Paket](../examples/t3_code.yaml) einrichten. Erzeuge mit `openssl rand -hex 32` einen eigenen Schlüssel und hinterlege ihn in der App sowie als `t3_metrics_key` in der Datei `secrets.yaml` von Home Assistant. Starte die App neu. Passe den Hostnamen im Paket an (für die Test-App `local-t3-code-test`), prüfe die Konfiguration und starte Home Assistant nach Einbindung des Pakets neu. Port 8099 muss intern bleiben. [Ausführliche Anleitung](DOCS.md#optional-home-assistant-monitoring)
 

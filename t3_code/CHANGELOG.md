@@ -2,7 +2,13 @@
 
 ## 1.0.0b1
 
+- Check for unfinished threads before a dashboard restart. The confirmation warns when a count is unavailable.
+- Show anonymous memory alongside total app memory and display the percentage of the configured stop threshold.
+- Keep the 20 most recent recovery and connection events in memory until the app restarts.
+- Skip project and cache size scans during background monitoring. The optional Home Assistant package adds active thread and anonymous memory sensors.
 - Reduce Home Assistant backup size by skipping npm and pip package caches, JetBrains IDE downloads, and IntelliJ IDEA indexes. These files are downloaded or rebuilt as needed after a restore. See [Back up and restore](DOCS.md#back-up-and-restore).
+
+Includes T3 Code 0.1.16 and cloudflared 2026.12.0. No new permissions or required configuration changes. Save work and [back up the app](DOCS.md#back-up-and-restore) before upgrading. Existing monitoring packages keep working. To add the two sensors, [update the optional package](DOCS.md#optional-home-assistant-monitoring).
 
 ## 0.8.0
 
