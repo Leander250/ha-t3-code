@@ -52,7 +52,11 @@ for provider in antigravity codex claudeAgent; do
       restored=$(docker volume create)
       docker run --rm -i -v "$volume:/source:ro" -v "$restored:/restore" --entrypoint bash "$image" \
         -euo pipefail -c '
-          python3 -I - | tar -C /restore -xpf -
+          mkdir /tmp/archive
+          python3 -I - | tar -C /tmp/archive -xpf -
+          # Supervisor copies the extracted tree as root, losing original owners.
+          python3 -I -c "import shutil; shutil.copytree(\"/tmp/archive/home\", \"/restore/home\", symlinks=True)"
+          test "$(stat -c %u /restore/home/.t3/userdata/statev2.sqlite)" = 0
           cd /restore/home
           for path in .npm/_cacache .t3/caches/npm/10/_cacache .cache/pip \
             .cache/JetBrains/RemoteDev/dist .cache/JetBrains/IntelliJIdea2026.3/index \

@@ -36,6 +36,14 @@ codex=$(docker exec "$id" sh -ec 'if test -x /data/home/.local/bin/codex; then /
 docker stop "$id" >/dev/null
 docker rm "$id" >/dev/null
 id=
+# Simulate a restore started by an older app that repaired only /data/home.
+docker run --rm -v "$volume:/data" --entrypoint sh "$image" -ec '
+  test "$(stat -c %U /data/home)" = coder
+  chown root:root /data/home/.t3 /data/home/projects/example/probe
+  chmod 700 /data/home/.t3
+  ln -s /data/options.json /data/home/projects/example/link
+  ln /data/test-client /data/home/projects/example/hardlink
+'
 boot "$image"
 docker logs "$id"
 docker exec -i "$id" bash -se <<'EOF'
@@ -52,6 +60,9 @@ grep -Fxq example /tmp/workspace-list
 remote 'command -v t3 && t3 --version'
 remote 'bash -lc "command -v t3 && t3 --version"'
 test "$(remote cat projects/example/probe)" = persistent
+remote 'test -w projects/example/probe && test ! -r projects/example/link && test ! -r projects/example/hardlink'
+test "$(stat -c %U /data/options.json)" = root
+test "$(stat -c %U /data/test-client)" = root
 printf '%s\n' 'ls /data' 'ls /data/home/projects/example/probe' | sftp -b - "${opts[@]}" -P 2222 coder@127.0.0.1
 if ssh -n "${opts[@]}" -p 2222 root@127.0.0.1 true; then exit 1; fi
 ssh-keygen -q -t ed25519 -N '' -f /tmp/wrong

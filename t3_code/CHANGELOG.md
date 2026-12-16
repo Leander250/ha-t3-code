@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.0b2
+
+- Fix startup after a Home Assistant restore leaves private workspace files owned by root. The first start repairs ownership inside the workspace before launching SSH or T3. Large workspaces may take longer to start. See [Back up and restore](DOCS.md#back-up-and-restore).
+
 ## 1.0.0b1
 
 - Check for unfinished threads before a dashboard restart. The confirmation warns when a count is unavailable.

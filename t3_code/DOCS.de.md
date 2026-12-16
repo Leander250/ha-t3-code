@@ -63,6 +63,8 @@ Für Sensoren und dauerhafte Meldungen kannst du das [optionale Paket](../exampl
 
 Home-Assistant-Sicherungen lassen die npm- und pip-Paketcaches, den npm-Paketcache von T3, JetBrains-Toolbox-Downloadarchive, die standardmäßig von JetBrains Gateway heruntergeladenen IDE-Backends und IntelliJ-IDEA-Indizes aus. Nach einer Wiederherstellung kann die erste Installation oder IDE-Verbindung Dateien erneut herunterladen oder Indizes neu erstellen. Projekte, Konversationsverlauf, installierte Anbieter samt Anmeldedaten und die lokale Änderungshistorie von IntelliJ IDEA werden gesichert.
 
+Der erste Start nach einer Wiederherstellung kann länger dauern. Falls Supervisor den Arbeitsbereich als root kopiert hat, korrigiert die App vor dem Start von SSH und T3 die Eigentümer unter `/data/home`. Meldet eine ältere Version nach dem Wiederherstellen „Cannot prepare T3“, aktualisiere die wiederhergestellte App auf eine Version mit dieser Korrektur und starte sie erneut.
+
 Stelle App-Daten auf derselben Prozessorarchitektur wieder her. Beim Wechsel von amd64 zu ARM64 kann die gespeicherte T3-Datei nicht ausführbar sein. Installiere die App auf dem neuen System frisch, übertrage deine Projekte separat und installiere die Anbieter über T3 Code neu. Bewahre die ursprüngliche Sicherung für Verlauf und Zugangsdaten auf.
 
 Beende vor einem Update laufende Aufträge und sichere die App. Bei einem Wechsel von Version 0.4.0 oder älter beachte die [Hinweise zur Codex-Installation](DOCS.md#upgrading-from-040-or-earlier).

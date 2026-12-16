@@ -2,9 +2,19 @@
 set -eu
 umask 077
 # Remote IDEs list /data to discover the workspace. Supervisor writes options.json as 0600.
+[ ! -L /data/home ] || exit 1
 mkdir -p /data/home
 chgrp coder /data
 chmod 0750 /data
+# Supervisor copies restored data as root. Older builds already fixed the
+# home directory itself, so also check the private T3 directory. Do this
+# before any user processes start and never follow links out of the home.
+if [ "$(stat -c %u /data/home)" = 0 ] || \
+    { [ ! -L /data/home/.t3 ] && [ -d /data/home/.t3 ] && [ "$(stat -c %u /data/home/.t3)" = 0 ]; }; then
+    echo "Setting workspace ownership after install or restore."
+    find -P /data/home -xdev -depth -mindepth 1 -uid 0 \
+        \( -type d -o -links 1 \) -exec chown -h coder:coder -- {} +
+fi
 chown -h coder:coder /data/home
 
 # A read-only bind mount can still have writable mounts underneath it.

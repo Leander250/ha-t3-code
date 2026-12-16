@@ -145,6 +145,8 @@ Home Assistant backups omit the default npm and pip package caches, T3's npm pac
 2. Before restoring, back up any current data separately. Restore only the intended app from the backup. A restore replaces its current data. Use the same app slug and architecture.
 3. Start the restored app. Check the environment identity, open a project, confirm thread history and verify provider discovery and sign-in. Compare the SSH fingerprint before connecting. Recheck access settings and refresh any selected files before allowing unattended jobs.
 
+The first start after a restore can take longer. If Supervisor copied the workspace as root, the app repairs ownership under `/data/home` before SSH and T3 start. If an older version reports “Cannot prepare T3” after a restore, update the restored app to a version with this fix and start it again.
+
 The automated restore test uses an offline data archive and a fresh Docker volume. It checks the complete T3 user data directory, identity, project file and Codex discovery. A live Supervisor restore and account authentication require separate verification.
 
 Restore the app data on the same CPU architecture. A volume created on amd64 can contain a T3 executable that fails to launch on ARM64. For a move between architectures, start with a fresh app installation, transfer your projects separately and reinstall providers through T3 Code. Keep the original backup for history and credentials.
