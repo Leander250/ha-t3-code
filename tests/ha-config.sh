@@ -129,7 +129,8 @@ test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$base/restart")" = 403
 test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'X-T3-Setup: 1' "$base/restart")" = 202
 wait_health healthy
 curl -fsS "$base/activity" | jq -e '. == {activeThreads:0}' >/dev/null
-curl -fsS "$base/status" | jq -e '.history.restarts == 1' >/dev/null
+curl -fsS "$base/status" | jq -e '.history.restarts == 1 and
+  ([.history.recent[].event] | index("Local server unresponsive") != null and index("Launcher exited unexpectedly") == null)' >/dev/null
 EOF
 test "$sshd" = "$(docker exec "$id" cat /run/sshd.pid)"
 remote 'test ! -r /ha/config/configuration.yaml'

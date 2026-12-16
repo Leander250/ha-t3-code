@@ -42,23 +42,45 @@ export function allowed(request) {
       (request.method === 'POST' && request.headers['x-t3-setup'] === '1'));
 }
 
-// Keep only counters and timestamps for this app session, never account data.
+// Keep fixed labels only. Never retain upstream messages, paths or account data.
+const events = new Set([
+  'Launcher exited unexpectedly', 'Launcher preparation failed', 'Memory threshold reached',
+  'Runtime repaired', 'Local server unresponsive', 'Connection check failed',
+  'T3 Connect disconnected', 'T3 Connect restored'
+]);
+
+// Keep only counters, event labels and timestamps for this app session.
 export function connectionHistory() {
-  let connected = false, starts = 0;
+  let connected = false, starts = 0, lastStatus, lost = false;
+  const recent = [];
+  function record(event, now = Date.now()) {
+    if (!events.has(event)) return;
+    recent.unshift({ event, at: now });
+    if (recent.length > 20) recent.pop();
+  }
   const stats = { lastSuccess: null, lastDisconnect: null, disconnects: 0 };
   return {
+    record,
     launched() { starts++; },
     observe(status, now = Date.now()) {
+      if (lastStatus !== status && status === 'unknown') record('Connection check failed', now);
+      lastStatus = status;
       if (status === 'unknown' || status === 'starting') return;
+      if (status === 'connected' && lost) {
+        record('T3 Connect restored', now);
+        lost = false;
+      }
       if (status === 'connected') stats.lastSuccess = now;
       else if (connected) {
+        record('T3 Connect disconnected', now);
+        lost = true;
         stats.disconnects++;
         stats.lastDisconnect = now;
       }
       connected = status === 'connected';
     },
     snapshot() {
-      return { ...stats, uptime: Math.floor(process.uptime()), restarts: Math.max(0, starts - 1) };
+      return { ...stats, recent: recent.slice(), uptime: Math.floor(process.uptime()), restarts: Math.max(0, starts - 1) };
     }
   };
 }

@@ -7,13 +7,14 @@ export function killGroup(child, signal) {
 }
 
 // Only supervise the launcher. T3 owns its child server and update handoffs.
-export function supervise(launch, delays = [5000, 15000, 60000], stableMs = 300000) {
+export function supervise(launch, { delays = [5000, 15000, 60000], stableMs = 300000, record = () => {} } = {}) {
   let child, retry, stable, attempts = 0, retryAt = null;
   function start() {
     if (child || retry) return;
     let current;
     try { current = launch(); }
     catch {
+      record('Launcher preparation failed');
       console.error('Cannot prepare T3. Check storage and restart T3 from the dashboard.');
       return;
     }
@@ -22,6 +23,7 @@ export function supervise(launch, delays = [5000, 15000, 60000], stableMs = 3000
     current.on('error', () => console.error('Cannot execute T3 launcher.'));
     current.once('close', () => {
       if (current !== child) return;
+      record('Launcher exited unexpectedly');
       clearTimeout(stable);
       child = null;
       if (attempts >= delays.length) {

@@ -65,7 +65,7 @@ async function refresh() {
       status = phase(state);
       history.observe(status);
       detail = diagnostic(state);
-    } catch { status = 'unknown'; }
+    } catch { status = 'unknown'; history.observe(status); }
     finally { checkedAt = Date.now(); reading = null; }
   });
   return reading;
@@ -74,7 +74,7 @@ async function refresh() {
 const launcher = supervise(() => {
   // Check the managed runtime only between launches, never during a live update.
   sync = null;
-  sync = prepare(home);
+  sync = prepare(home, '/opt/seed', history.record);
   health = 'checking';
   // A killed launcher can leave its server holding the port and runtime lock.
   // Give each launcher its own process group, separate from SSH and ingress.
@@ -88,6 +88,7 @@ const launcher = supervise(() => {
     const anon = await anonymousMemory().catch(() => null);
     if (closed) return;
     if (overLimit(anon)) {
+      history.record('Memory threshold reached');
       memoryStopped = true;
       console.warn('Memory threshold sustained. Stopping T3 until a manual restart.');
       await launcher.stop();
@@ -106,6 +107,7 @@ const launcher = supervise(() => {
       misses = 0;
     } catch { misses++; }
     if (closed) return;
+    if (misses === 3) history.record('Local server unresponsive');
     health = misses === 0 ? 'healthy' : misses >= 3 ? 'unresponsive' : 'checking';
     timer = setTimeout(probe, 10000);
   }
@@ -118,7 +120,7 @@ const launcher = supervise(() => {
     if (signal || code !== 0) killGroup(child, 'SIGTERM');
   });
   return child;
-});
+}, { record: history.record });
 
 async function change(action) {
   busy = action;

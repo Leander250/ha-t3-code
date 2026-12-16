@@ -144,6 +144,9 @@ test('polling slows when idle, pauses when hidden and recovers after failure', a
 
 test('German browser locale translates controls, connection errors and recovery', async () => {
   const { elements, document, data, poll } = await fixture('de-AT');
+  data.history.recent = [{ event: 'Runtime repaired', at: 100 }];
+  await poll();
+  assert.match(elements.events.textContent, /Laufzeitumgebung repariert/);
   assert.equal(document.documentElement.lang, 'de');
   assert.equal(elements.health.textContent, 'Keine Antwort');
   assert.match(elements.diagnostics.textContent, /Lokaler Server: keine Antwort/);

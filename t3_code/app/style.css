@@ -70,4 +70,5 @@ nav a { color: var(--accent); background: transparent; padding: 6px; }
 .rows dd { text-align: right; }
 button:disabled { cursor: progress; opacity: .65; }
 section button { margin-bottom: 4px; }
+#events { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; line-height: 1.65; }
 dt, h2, #badge { overflow-wrap: anywhere; }

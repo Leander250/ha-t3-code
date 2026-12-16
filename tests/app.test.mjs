@@ -63,8 +63,23 @@ test('count observed disconnects once and exclude the first launcher start', () 
   history.observe('connected', 6);
   history.launched();
   const stats = history.snapshot();
+  assert.deepEqual(stats.recent.map(item => item.event), [
+    'T3 Connect restored', 'T3 Connect disconnected', 'Connection check failed'
+  ]);
   assert.equal(stats.lastDisconnect, 4);
   assert.equal(stats.lastSuccess, 6);
   assert.equal(stats.disconnects, 1);
   assert.equal(stats.restarts, 1);
+});
+
+test('event history is bounded, newest first and rejects arbitrary details', () => {
+  const history = connectionHistory();
+  for (let i = 0; i < 30; i++) history.record('Memory threshold reached', i);
+  history.record('private');
+  history.observe('unknown', 31);
+  history.observe('unknown', 32);
+  const { recent } = history.snapshot();
+  assert.equal(recent.length, 20);
+  assert.deepEqual(recent[0], { event: 'Connection check failed', at: 31 });
+  assert.equal(recent[1].at, 29);
 });

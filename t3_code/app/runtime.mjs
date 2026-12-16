@@ -45,7 +45,7 @@ function install(source, dest) {
 }
 
 // Use T3's own managed installation layout so its remote updater owns later changes.
-export function prepare(home, seed = '/opt/seed') {
+export function prepare(home, seed = '/opt/seed', record = () => {}) {
   const root = home + '/.t3';
   const runtime = root + '/runtime';
   const versions = runtime + '/versions';
@@ -57,7 +57,8 @@ export function prepare(home, seed = '/opt/seed') {
   const t3 = fs.readFileSync(seed + '/t3/.install-complete', 'utf8').trim();
   if (!version(t3) || !complete(seed + '/t3', t3)) throw Error('Invalid image runtime');
   let state;
-  if (fs.existsSync(statePath)) {
+  const hadState = fs.existsSync(statePath);
+  if (hadState) {
     try { state = read(statePath); }
     catch (error) { if (!(error instanceof SyntaxError)) throw error; }
     if (!version(state?.activeVersion) || !Number.isInteger(state.protocol)) {
@@ -86,5 +87,6 @@ export function prepare(home, seed = '/opt/seed') {
     fs.renameSync(link + '.new', link);
   }
   sync();
+  if (hadState && !usable) record('Runtime repaired');
   return sync;
 }

@@ -99,8 +99,10 @@ test('save broken state and fall back to the bundle for invalid or missing runti
   for (const raw of ['{', 'null', '{}', ...['../../outside', '2.0.0'].map(activeVersion =>
     JSON.stringify({ protocol: 4, activeVersion }))]) {
     fs.writeFileSync(runtime + '/service-state.json', raw);
-    prepare(home, seed);
+    const events = [];
+    prepare(home, seed, event => events.push(event));
     check('1.0.0');
+    assert.deepEqual(events, ['Runtime repaired']);
     assert.ok(fs.readdirSync(runtime).some(name => name.startsWith('service-state.json.damaged-') &&
       fs.readFileSync(runtime + '/' + name, 'utf8') === raw));
   }

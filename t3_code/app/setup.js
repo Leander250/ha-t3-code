@@ -42,6 +42,8 @@ function dashboard({ resources, accounts, ssh, checkedAt, history }) {
   el('disconnect').textContent = lastDisconnect ? new Date(lastDisconnect).toLocaleString(language) : '—';
   el('disconnects').textContent = disconnects;
   el('restarts').textContent = restarts;
+  el('events').textContent = history.recent?.map(({ event, at }) =>
+    new Date(at).toLocaleString(language) + ' · ' + translate(event)).join('\n') || translate('No events recorded.');
   el('github').textContent = labels[accounts.github] ?? translate('Unverified');
   el('github').dataset.ok = accounts.github === 'signed-in';
   el('checked').textContent = checkedAt ? translate('Last checked') + ' ' + new Date(checkedAt).toLocaleTimeString(language) : '';

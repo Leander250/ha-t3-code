@@ -6,6 +6,16 @@ const language = ['#de', '#en'].includes(location.hash)
 window.addEventListener('hashchange', () => location.reload());
 
 const german = new Map([
+  ['Recent events since app start', 'Letzte Ereignisse seit App-Start'],
+  ['No events recorded.', 'Keine Ereignisse aufgezeichnet.'],
+  ['Launcher exited unexpectedly', 'Launcher unerwartet beendet'],
+  ['Launcher preparation failed', 'Vorbereitung des Launchers fehlgeschlagen'],
+  ['Memory threshold reached', 'Speichergrenze erreicht'],
+  ['Runtime repaired', 'Laufzeitumgebung repariert'],
+  ['Local server unresponsive', 'Lokaler Server reagiert nicht'],
+  ['Connection check failed', 'Verbindungsprüfung fehlgeschlagen'],
+  ['T3 Connect disconnected', 'T3 Connect getrennt'],
+  ['T3 Connect restored', 'T3 Connect wieder verbunden'],
   ['Unfinished threads (including queued and waiting)', 'Offene Threads (einschließlich Warteschlange und Rückfragen)'],
   ['Could not check for unfinished threads.', 'Offene Threads konnten nicht geprüft werden.'],
   ['Anonymous memory', 'Anonymer Speicher'], ['of stop threshold', 'der Speichergrenze'],
