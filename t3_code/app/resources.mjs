@@ -32,6 +32,11 @@ const cpu = cached(async () => {
   return percent;
 }, 2000);
 const memory = cached(async () => Number(await cgroup('memory.current')), 2000);
+export async function anonymousMemory() {
+  const match = (await cgroup('memory.stat')).match(/^anon (\d+)$/m);
+  return match ? Number(match[1]) : null;
+}
+const anonymous = cached(anonymousMemory, 2000);
 const available = cached(async () => {
   const { bavail, bsize } = await statfs('/data/home');
   return bavail * bsize;
@@ -67,9 +72,14 @@ export async function storage(home) {
 }
 
 const disk = cached(() => storage('/data/home'), 300000);
+// Monitoring must never start a directory walk.
+export function metrics() {
+  return { cpu: cpu(), memory: memory(), anonymous: anonymous(), available: available() };
+}
+
 export function resources() {
   const sample = disk();
-  return { cpu: cpu(), memory: memory(), available: available(),
+  return { ...metrics(),
     workspace: sample?.workspace ?? null, runtimes: sample?.runtimes ?? null,
     providers: sample?.providers ?? null, caches: sample?.caches ?? null };
 }

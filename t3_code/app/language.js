@@ -6,6 +6,7 @@ const language = ['#de', '#en'].includes(location.hash)
 window.addEventListener('hashchange', () => location.reload());
 
 const german = new Map([
+  ['Anonymous memory', 'Anonymer Speicher'], ['of stop threshold', 'der Speichergrenze'],
   ['CPU cores', 'CPU-Kerne'], ['Memory stop', 'Speichergrenze'], ['Metrics enabled', 'Messwerte aktiviert'],
   ['T3 stopped at the memory threshold. Free memory before restarting.', 'T3 wurde an der Speichergrenze gestoppt. Gib vor dem Neustart Arbeitsspeicher frei.'],
   ['Selected files are available as a read-only snapshot in /run/ha-selected. Restart the app to refresh it.', 'Die ausgewählten Dateien liegen als schreibgeschützte Kopie in /run/ha-selected. Starte die App zum Aktualisieren neu.'],

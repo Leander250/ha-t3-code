@@ -103,6 +103,10 @@ async function render(request) {
   el('health').textContent = local[health];
   el('health').dataset.ok = health === 'healthy';
   const { cpuCores, memoryMiB, memoryStopped } = data.limits ?? {};
+  const anon = data.resources.anonymous;
+  const percent = memoryMiB >= 512 && Number.isFinite(anon)
+    ? ' · ' + Math.floor(100 * anon / (memoryMiB * 1024 ** 2)) + '% ' + translate('of stop threshold') : '';
+  el('anonymous').textContent = bytes(anon) + percent;
   el('limits').textContent = [
     cpuCores ? translate('CPU cores') + ': ' + cpuCores : '',
     memoryMiB >= 512 ? translate('Memory stop') + ': ' + memoryMiB + ' MiB' : '',

@@ -47,6 +47,13 @@ async function fixture(language = 'en') {
 
 test('dashboard warns on low disk and exports only public diagnostic fields', async () => {
   const { elements, data, poll } = await fixture();
+  data.resources.anonymous = 512 * 1024 ** 2;
+  data.limits = { memoryMiB: 1024 };
+  await poll();
+  assert.equal(elements.anonymous.textContent, '512 MiB · 50% of stop threshold');
+  data.resources.anonymous = null;
+  await poll();
+  assert.equal(elements.anonymous.textContent, '—');
   assert.equal(elements.uptime.textContent, '1 h 1 min');
   assert.equal(elements.restarts.textContent, 2);
   assert.match(elements['disk-warning'].textContent, /2 GiB/);

@@ -80,7 +80,7 @@ for i in {1..20}; do
     (.versions.app | test("^[0-9]")) and .versions.bundled == .versions.t3 and .health == "healthy" and (.versions.t3 | test("^[0-9]")) and
     .history.restarts == 0 and .history.disconnects == 0 and .history.uptime >= 0 and
     .resources.runtimes > 0 and .resources.providers == 0 and .resources.caches >= 0 and
-    .resources.memory > 0 and .resources.available > 0 and
+    .resources.anonymous > 0 and .resources.memory > 0 and .resources.available > 0 and
     (.resources.cpu | type == "number") and (.resources.workspace | type == "number") and
     .status == "offline" and .checkedAt > 0 and .attempts == 0
   ' /tmp/status >/dev/null; then exit 0; fi
@@ -169,7 +169,7 @@ coder '
   test "$(curl -s -o /dev/null -w "%{http_code}" "$url")" = 403
   test "$(curl -s -o /dev/null -w "%{http_code}" -H "X-T3-Metrics: invalid" "$url")" = 403
   curl -fsS -H "X-T3-Metrics: abcdefghijklmnopqrstuvwxyz123456" "$url" |
-    jq -e "keys == [\"available\",\"connection\",\"cpu\",\"launcher\",\"memory\",\"server\"]"
+    jq -e "keys == [\"anonymous\",\"available\",\"connection\",\"cpu\",\"launcher\",\"memory\",\"server\"]"
 '
 for folder in alias ../nested; do
   options "{\"homeassistant_config_access\":true,\"homeassistant_directories\":[\"$folder\"]}"

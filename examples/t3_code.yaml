@@ -26,6 +26,11 @@ rest:
         unit_of_measurement: MiB
         state_class: measurement
         value_template: "{{ (value_json.memory / 1048576) | round(1) if value_json.memory is number else none }}"
+      - name: T3 Code anonymous memory
+        unique_id: t3_code_anonymous_memory
+        unit_of_measurement: MiB
+        state_class: measurement
+        value_template: "{{ (value_json.anonymous / 1048576) | round(1) if value_json.anonymous is number else none }}"
       - name: T3 Code free disk
         unique_id: t3_code_free_disk
         unit_of_measurement: GiB

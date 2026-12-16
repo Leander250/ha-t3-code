@@ -1,8 +1,7 @@
 import { supervise, killGroup } from './launcher.mjs';
 import { launchCommand, memoryGuard } from './limits.mjs';
-import { readFile } from 'node:fs/promises';
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { resources } from './resources.mjs';
+import { anonymousMemory, metrics, resources } from './resources.mjs';
 import { accounts } from './accounts.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -20,8 +19,8 @@ let memoryStopped = false;
 // REST polling is slower than the CPU sampler's validity window. Keep samples
 // current without an open dashboard only when monitoring was explicitly enabled.
 if (metricsDigest.length === 32) {
-  resources();
-  setInterval(resources, 10000);
+  metrics();
+  setInterval(metrics, 10000);
 }
 const history = connectionHistory();
 const home = process.env.HOME;
@@ -74,9 +73,8 @@ const launcher = supervise(() => {
   let timer, memoryTimer, closed = false, misses = 0;
   const overLimit = memoryGuard(memoryMiB);
   async function checkMemory() {
-    const stat = await readFile('/sys/fs/cgroup/memory.stat', 'utf8').catch(() => '');
+    const anon = await anonymousMemory().catch(() => null);
     if (closed) return;
-    const anon = Number(stat.match(/^anon (\d+)/m)?.[1]);
     if (overLimit(anon)) {
       memoryStopped = true;
       console.warn('Memory threshold sustained. Stopping T3 until a manual restart.');
@@ -183,11 +181,10 @@ const server = http.createServer((req, res) => {
     const digest = createHash('sha256').update(req.headers['x-t3-metrics'] || '').digest();
     if (!timingSafeEqual(metricsDigest, digest)) return res.writeHead(403).end();
     const { running, retryAt } = launcher.status();
-    const { cpu, memory, available } = resources();
     return res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({
       connection: status, server: running ? health : 'stopped',
       launcher: running ? 'running' : memoryStopped ? 'memory_stop' : retryAt ? 'retrying' : 'stopped',
-      cpu, memory, available
+      ...metrics()
     }));
   }
   if (!allowed(req)) return res.writeHead(403).end();

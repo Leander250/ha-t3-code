@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { cached, usage } from '../t3_code/app/resources.mjs';
+import { cached, metrics, usage } from '../t3_code/app/resources.mjs';
+
+test('background metrics exclude all directory sizes', () => {
+  assert.deepEqual(Object.keys(metrics()).sort(), ['anonymous', 'available', 'cpu', 'memory']);
+});
 
 test('allow multiple cores without showing invalid deltas', () => {
   const sample = { time: 1000, cpu: 1500000 };
