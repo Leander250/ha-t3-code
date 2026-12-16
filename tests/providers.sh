@@ -23,6 +23,15 @@ for provider in antigravity codex claudeAgent; do
       if [ "$step" = install ]; then
         docker exec -u coder -e HOME=/data/home "$id" sh -ec '
           cd ~/projects && mkdir restore && echo saved >restore/file
+          cd "$HOME"
+          for path in .npm/_cacache .t3/caches/npm/10/_cacache .cache/pip \
+            .cache/JetBrains/RemoteDev/dist .cache/JetBrains/IntelliJIdea2026.3/index \
+            .cache/JetBrains/IntelliJIdea2026.3/LocalHistory .cache/JetBrains/Toolbox/download; do
+            mkdir -p "$path"
+            echo sample >"$path/probe"
+          done
+          touch .cache/JetBrains/Toolbox/download/backend.tar.gz
+          cd ~/projects
           ~/.local/bin/t3 project add "$PWD/restore"
         '
         identity=$(docker exec "$id" cat /data/home/.t3/userdata/environment-id)
@@ -43,7 +52,17 @@ for provider in antigravity codex claudeAgent; do
       restored=$(docker volume create)
       docker run --rm -v "$volume:/source:ro" -v "$restored:/restore" --entrypoint bash "$image" \
         -euo pipefail -c '
-          tar -C /source -cf - . | tar -C /restore -xpf -
+          # Translate the manifest paths to archive-relative exclusion patterns.
+          sed -nE "s|^  - \"/data/[*]/data/[*]/home/(.*)\"$|./home/\\1|p" /opt/config.yaml >/tmp/exclude
+          tar -C /source --exclude-from=/tmp/exclude -cf - . | tar -C /restore -xpf -
+          cd /restore/home
+          for path in .npm/_cacache .t3/caches/npm/10/_cacache .cache/pip \
+            .cache/JetBrains/RemoteDev/dist .cache/JetBrains/IntelliJIdea2026.3/index \
+            .cache/JetBrains/Toolbox/download/backend.tar.gz; do
+            test ! -e "$path"
+          done
+          test -s .cache/JetBrains/IntelliJIdea2026.3/LocalHistory/probe
+          test -s .cache/JetBrains/Toolbox/download/probe
           diff -qr --no-dereference /source/home/.t3/userdata /restore/home/.t3/userdata
         '
       docker volume rm "$volume" >/dev/null
