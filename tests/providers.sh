@@ -50,11 +50,9 @@ for provider in antigravity codex claudeAgent; do
     if [ "$provider" = codex ] && [ "$step" = install ]; then
       # Restore a cold data archive into a different volume before discovery.
       restored=$(docker volume create)
-      docker run --rm -v "$volume:/source:ro" -v "$restored:/restore" --entrypoint bash "$image" \
+      docker run --rm -i -v "$volume:/source:ro" -v "$restored:/restore" --entrypoint bash "$image" \
         -euo pipefail -c '
-          # Translate the manifest paths to archive-relative exclusion patterns.
-          sed -nE "s|^  - \"/data/[*]/data/[*]/home/(.*)\"$|./home/\\1|p" /opt/config.yaml >/tmp/exclude
-          tar -C /source --exclude-from=/tmp/exclude -cf - . | tar -C /restore -xpf -
+          python3 -I - | tar -C /restore -xpf -
           cd /restore/home
           for path in .npm/_cacache .t3/caches/npm/10/_cacache .cache/pip \
             .cache/JetBrains/RemoteDev/dist .cache/JetBrains/IntelliJIdea2026.3/index \
@@ -64,7 +62,7 @@ for provider in antigravity codex claudeAgent; do
           test -s .cache/JetBrains/IntelliJIdea2026.3/LocalHistory/probe
           test -s .cache/JetBrains/Toolbox/download/probe
           diff -qr --no-dereference /source/home/.t3/userdata /restore/home/.t3/userdata
-        '
+        ' < backup.py
       docker volume rm "$volume" >/dev/null
       volume=$restored
       restored=
