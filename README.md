@@ -32,7 +32,7 @@ Use Node.js 24, Docker with Linux containers and Bash. On ARM64 use `linux/arm64
 node --test tests/*.test.mjs
 docker build --platform linux/amd64 -t ha-t3-dev t3_code
 bash tests/smoke.sh
-bash tests/ssh.sh ha-t3-dev ghcr.io/leander250/ha-t3-code:0.7.0
+bash tests/ssh.sh ha-t3-dev ghcr.io/leander250/ha-t3-code:0.8.0
 bash tests/ha-config.sh
 ```
 
