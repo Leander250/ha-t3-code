@@ -203,14 +203,46 @@ for folder in alias ../nested; do
   coder 'test ! -e /run/ha-selected && test "$(curl -s -o /dev/null -w "%{http_code}" -H "X-T3-Metrics: abcdefghijklmnopqrstuvwxyz123456" http://127.0.0.1:8099/metrics)" = 403'
 done
 
+# File-only access must never include siblings, even through the command socket.
+docker exec "$supervisor" sh -ec '
+  echo original >/fixture/scripts.yaml
+  echo other >/fixture/automations.yaml
+  echo private >/fixture/secrets.yaml
+'
+options '{"homeassistant_access_mode":"write-selected","homeassistant_selection":{"files":["scripts.yaml"]}}'
+docker restart "$id" >/dev/null
+status write-selected
+blocked
+remote '
+  set -e
+  cd /run/ha-selected
+  test ! -e automations.yaml
+  test ! -e configuration.yaml
+  test ! -e secrets.yaml
+  test ! -e nested
+  test "$(cat scripts.yaml)" = original
+  echo updated > draft
+  mv draft scripts.yaml
+  ha-config apply scripts.yaml
+  echo forbidden >automations.yaml
+  if ha-config apply automations.yaml; then exit 1; fi
+'
+docker exec "$supervisor" sh -ec '
+  grep -qx updated /fixture/scripts.yaml
+  grep -qx other /fixture/automations.yaml
+  echo external >/fixture/scripts.yaml
+'
+remote 'ha-config refresh && grep -qx external /run/ha-selected/scripts.yaml'
+
 # Only the broker can apply changes, even over SSH. No host files are mounted.
-options '{"homeassistant_access_mode":"write-selected","homeassistant_directories":["nested"]}'
+options '{"homeassistant_access_mode":"write-selected","homeassistant_selection":{"files":["scripts.yaml"],"custom_folders":["nested"]}}'
 docker restart "$id" >/dev/null
 status write-selected
 blocked
 remote '
   set -e
   cd /run/ha-selected/nested
+  grep -qx external ../scripts.yaml
   grep -q "ha-config refresh" AGENTS.md
   ha-config refresh
   grep -q "ha-config apply" AGENTS.md

@@ -7,19 +7,32 @@ configuration:
     description: Stoppt T3 nach drei erhöhten Messwerten im Abstand von fünf Sekunden. Kann Aufträge unterbrechen. Mindestens 512, null deaktiviert die Funktion. Neustart erforderlich.
   homeassistant_access_mode:
     name: Dateizugriff auf Home Assistant
-    description: Automatic behält bisherige Leserechte bei und ist bei Neuinstallationen aus. Wähle write-selected mit Ordnern oder write-all mit leerer Liste. Agenten und SSH-Nutzer können Änderungen direkt übernehmen. Vorher sichern und anschließend die App neu starten.
+    description: Automatic behält bisherige Leserechte bei und ist bei Neuinstallationen aus. Für begrenzten Zugriff „Dateien und Ordner“ aufklappen. Write-all ignoriert diese Auswahl und umfasst auch lesbare Zugangsdaten. Vor Schreibfreigabe sichern. Zum Übernehmen die App neu starten.
+  homeassistant_selection:
+    name: Dateien und Ordner
+    description: Wähle nur vorhandene Einträge. Ein fehlender Eintrag sperrt den Zugriff. Write-selected erfordert mindestens eine Auswahl. Bei write-all kann der Abschnitt geschlossen bleiben.
+    fields:
+      files:
+        name: Konfigurationsdateien
+        description: Wähle einzelne YAML-Dateien direkt unter /config. Eine Ordnerauswahl ist nicht erforderlich.
+      folders:
+        name: Häufige Konfigurationsordner
+        description: Wähle Ordner direkt unter /config. Nur unterstützte Dateitypen werden kopiert. Sie können Zugangsdaten enthalten.
+      custom_folders:
+        name: Weitere Konfigurationsordner
+        description: Trage weitere Ordnernamen direkt unter /config einzeln ein.
   homeassistant_common_folders:
-    name: Häufige Konfigurationsordner
-    description: Wähle nur vorhandene Ordner. Ein fehlender Ordner sperrt den Zugriff. Beide Listen gelten zusammen. Für write-all beide leer lassen. Starte die App nach Änderungen neu.
+    name: Bisherige häufige Ordner
+    description: Diese frühere Auswahl gilt weiterhin. Übertrage sie vor dem Wechsel zu write-all in „Dateien und Ordner“ und leere diese Liste.
   homeassistant_directories:
-    name: Weitere Konfigurationsordner
-    description: Trage weitere Ordnernamen direkt unter /config ein. Bisherige Einträge gelten weiterhin. Auch ausgewählte Dateien können Zugangsdaten enthalten.
+    name: Bisherige weitere Ordner
+    description: Diese frühere Auswahl gilt weiterhin. Übertrage sie vor dem Wechsel zu write-all in „Dateien und Ordner“ und leere diese Liste.
   metrics_key:
     name: Optionaler Schlüssel für Messwerte
     description: Leer lassen zum Deaktivieren. Für das optionale Home-Assistant-Paket einen eigenen zufälligen Schlüssel aus 32 bis 128 Buchstaben, Ziffern, Unterstrichen oder Bindestrichen verwenden. Neustart erforderlich.
   homeassistant_config_access:
     name: Bisherige Leseoption
-    description: Gilt nur bei automatic nach einem Update. Erlaubt Lesezugriff bei leerer Ordnerliste.
+    description: Gilt nur bei automatic nach einem Update. Erlaubt Lesezugriff ohne Datei- oder Ordnerauswahl.
   ssh_authorized_keys:
     name: Öffentliche SSH-Schlüssel
     description: Trage pro Eintrag einen öffentlichen OpenSSH-Schlüssel ein, um SSH und SFTP für den Benutzer coder zu aktivieren. Eine leere Liste deaktiviert den Server. Gib niemals private Schlüssel ein.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0b4
+
+- Select top-level YAML files individually or combine them with folders for read-only access or agent edits.
+- Group the pickers under **Files and folders**. The new choices stay saved when switching to `write-all` and do not restrict that mode.
+- Earlier folder lists remain active. [Move previous selections](DOCS.md#home-assistant-file-access) before switching to `write-all`.
+
 ## 1.1.0b3
 
 - Let agents refresh approved files with `ha-config refresh` before editing, without restarting the app. Refresh checks for pending changes and works in read-only mode too.

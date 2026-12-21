@@ -11,6 +11,7 @@ import socket
 import stat
 import subprocess
 import sys
+from typing import NamedTuple
 
 LIVE = Path('/ha-live/config')
 FULL = Path('/ha/config')
@@ -19,6 +20,8 @@ SOCKET = '/run/ha-config.sock'
 MAX_FILE = 4 * 1024 * 1024
 EXCLUDED = re.compile(r'secret|password|credential|token|private[_-]?key', re.I)
 EXTENSIONS = {'.yaml', '.yml', '.json', '.jinja', '.jinja2', '.j2', '.md'}
+ROOT_FILES = {'configuration.yaml', 'automations.yaml', 'scripts.yaml', 'scenes.yaml',
+              'groups.yaml', 'customize.yaml'}
 INSTRUCTIONS = """# Home Assistant working copy
 
 Before planning or editing Home Assistant files, run `ha-config refresh` yourself.
@@ -34,29 +37,47 @@ disappear when this app restarts.
 """
 
 
+class Selection(NamedTuple):
+    folders: tuple[str, ...] = ()
+    files: frozenset[str] = frozenset()
+
+    def __bool__(self):
+        return bool(self.folders or self.files)
+
+
 def access(options):
-    common = options.get('homeassistant_common_folders', [])
-    custom = options.get('homeassistant_directories', [])
     mode = options.get('homeassistant_access_mode', 'automatic')
     if mode == 'disabled':
-        return 'off', []
-    if not isinstance(common, list) or not isinstance(custom, list):
+        return 'off', Selection()
+    selection = options.get('homeassistant_selection', {})
+    if not isinstance(selection, dict) or selection.keys() - {'files', 'folders', 'custom_folders'}:
         raise ValueError()
-    for name in common + custom:
-        if (not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*', name)
-                or EXCLUDED.search(name)):
+    files = selection.get('files', [])
+    if not isinstance(files, list) or any(not isinstance(f, str) or f not in ROOT_FILES for f in files):
+        raise ValueError()
+    legacy = [options.get('homeassistant_common_folders', []), options.get('homeassistant_directories', [])]
+    folders = []
+    for names in [*legacy, selection.get('folders', []), selection.get('custom_folders', [])]:
+        if not isinstance(names, list):
             raise ValueError()
-    # Keep custom entries from upgrades, even when also picked in the menu.
-    folders = list(dict.fromkeys(common + custom))
+        for name in names:
+            if (not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*', name)
+                    or EXCLUDED.search(name)):
+                raise ValueError()
+            folders.append(name)
+    selected = Selection(tuple(dict.fromkeys(folders)), frozenset(files))
     if mode == 'automatic':
-        if not folders and options.get('homeassistant_config_access') is not True:
-            return 'off', []
+        if not selected and options.get('homeassistant_config_access') is not True:
+            return 'off', Selection()
         mode = 'read-only'
     if mode == 'read-only':
-        return ('selected' if folders else 'read-only'), folders
-    # Clearing a selection must never silently expand write access.
-    if (mode == 'write-selected' and folders) or (mode == 'write-all' and not folders):
-        return mode, folders
+        return ('selected' if selected else 'read-only'), selected
+    if mode == 'write-selected' and selected:
+        return mode, selected
+    # Keep formerly invalid write-all + legacy lists blocked on upgrade. New
+    # picker values are retained by Supervisor when switching between modes.
+    if mode == 'write-all' and not any(legacy):
+        return mode, Selection()
     raise ValueError()
 
 
@@ -92,12 +113,23 @@ def version(data, info):
     return identity(info), info.st_ctime_ns, hashlib.sha256(data).digest()
 
 
-def scan(source_fd, folders, *, contents=True):
+def scan(source_fd, selection, *, contents=True):
     """Use the same file filters, size limits and directory checks on every scan."""
     directories, versions, files_by_path = {}, {}, {}
     remaining = 64 * 1024 * 1024
     entries = 10000
-    for folder in folders or ['.']:
+    # Read individual root files directly. Never recurse from the root for a
+    # file-only selection, and never treat an unavailable selection as full access.
+    if selection.files:
+        directories[Path('.')] = identity(os.fstat(source_fd))
+        entries -= len(selection.files)
+        for name in selection.files:
+            data, info = read_file(source_fd, name)
+            remaining -= len(data)
+            if contents:
+                files_by_path[Path(name)] = data
+            versions[Path(name)] = version(data, info)
+    for folder in (selection.folders if selection else ('.',)):
         try:
             info = os.stat(folder, dir_fd=source_fd, follow_symlinks=False)
         except FileNotFoundError as error:
@@ -111,11 +143,11 @@ def scan(source_fd, folders, *, contents=True):
             if entries < 0:
                 raise ValueError()
             dirs[:] = [d for d in dirs if not d.startswith('.') and d != '__pycache__'
-                       and not (folders and EXCLUDED.search(d))]
+                       and not (selection and EXCLUDED.search(d))]
             relative = Path(root)
             directories[relative] = identity(os.fstat(parent))
             for name in files:
-                if not permitted(name, folders):
+                if not permitted(name, selection):
                     continue
                 try:
                     data, info = read_file(parent, name)
@@ -132,14 +164,14 @@ def scan(source_fd, folders, *, contents=True):
     return directories, versions, files_by_path
 
 
-def snapshot(source_fd, target, folders, writable):
-    directories, versions, files = scan(source_fd, folders)
+def snapshot(source_fd, target, selection, writable):
+    directories, versions, files = scan(source_fd, selection)
     for path in directories:
         (target / path).mkdir(parents=True, exist_ok=True)
     for path, data in files.items():
         (target / path).write_bytes(data)
     instructions = INSTRUCTIONS + (WRITE_INSTRUCTIONS if writable else '')
-    for folder in ['', *folders]:
+    for folder in ['', *selection.folders]:
         (target / folder / 'AGENTS.md').write_text(instructions)
     return directories, versions
 
@@ -167,6 +199,10 @@ class Conflict(Exception):
 def apply(source, selected, directories, versions, path, data):
     if (path.is_absolute() or '..' in path.parts or path.parent not in directories
             or not permitted(path.name, selected) or len(data) > MAX_FILE):
+        raise ValueError()
+    # The root directory descriptor also covers siblings. Only existing,
+    # explicitly selected root files may be replaced through it.
+    if selected and path.parent == Path('.') and (path.name not in selected.files or path not in versions):
         raise ValueError()
     name = path.name
     with open_directory(source, path.parent, directories[path.parent]) as parent:
@@ -219,11 +255,11 @@ class PendingEdits(Exception):
     pass
 
 
-def refresh(source_fd, target, folders, versions):
+def refresh(source_fd, target, selection, versions):
     """Preflight the whole copy before overwriting anything. Keep project paths open."""
-    fresh_dirs, fresh, files = scan(source_fd, folders)
+    fresh_dirs, fresh, files = scan(source_fd, selection)
     with open_directory(target, Path('.')) as root:
-        local_dirs, local, _ = scan(root, folders, contents=False)
+        local_dirs, local, _ = scan(root, selection, contents=False)
     if local.keys() != versions.keys() or any(local[p][2] != versions[p][2] for p in local):
         raise PendingEdits()
 
@@ -237,7 +273,7 @@ def refresh(source_fd, target, folders, versions):
     for path, data in files.items():
         if path not in local or local[path][2] != fresh[path][2]:
             # Reuse the checked atomic replacement, with the working copy as destination.
-            apply(target, bool(folders), local_dirs, local, path, data)
+            apply(target, selection, local_dirs, local, path, data)
     for path in versions.keys() - fresh.keys():
         with open_directory(target, path.parent, local_dirs[path.parent]) as parent:
             if version(*read_file(parent, path.name)) != local[path]:
@@ -259,7 +295,7 @@ def as_owner(credentials):
         os.setegid(previous_gid)
 
 
-def serve(server, source_fd, target, folders, writable, credentials, directories, versions):
+def serve(server, source_fd, target, selection, writable, credentials, directories, versions):
     # The unprivileged client sends bytes, never a local path for root to read.
     while True:
         client, _ = server.accept()
@@ -273,13 +309,13 @@ def serve(server, source_fd, target, folders, writable, credentials, directories
                     data = stream.read(MAX_FILE + 1)
                 if action == 'refresh' and not data:
                     with as_owner(credentials):
-                        directories, versions = refresh(source_fd, target, folders, versions)
+                        directories, versions = refresh(source_fd, target, selection, versions)
                     reply = b'Refreshed'
                 elif action == 'apply' and writable:
                     if len(data) != request['size']:
                         raise ValueError()
                     path = Path(request['path']).relative_to(target)
-                    apply(LIVE, bool(folders), directories, versions, path, data)
+                    apply(LIVE, selection, directories, versions, path, data)
                     reply = b'Applied and verified'
                 else:
                     reply = b'Command denied. Check the configured access mode.'
@@ -288,7 +324,7 @@ def serve(server, source_fd, target, folders, writable, credentials, directories
             except (Conflict, FileExistsError, FileNotFoundError):
                 reply = b'Conflict: a file changed or already exists. Review before retrying.'
             except (OSError, ValueError, TypeError, KeyError, RecursionError):
-                reply = b'Refresh failed. Check folders and size.' if action == 'refresh' else (
+                reply = b'Refresh failed. Check selected files, folders and size.' if action == 'refresh' else (
                     b'Apply failed. Check path, file type, permissions and size.')
             try:
                 client.sendall(reply)
@@ -297,7 +333,7 @@ def serve(server, source_fd, target, folders, writable, credentials, directories
 
 
 def start():
-    state, folders = access(json.loads(Path('/data/options.json').read_text()))
+    state, selection = access(json.loads(Path('/data/options.json').read_text()))
     if state == 'off':
         return state
     writable = state in ('write-selected', 'write-all')
@@ -305,7 +341,7 @@ def start():
                                       '--output', 'VFS-OPTIONS'], text=True).splitlines()
     if len(mounts) != 1 or (writable and 'rw' not in mounts[0].split(',')):
         raise ValueError()
-    target = SELECTED if folders else FULL
+    target = SELECTED if selection else FULL
     coder = pwd.getpwnam('coder')
     owner = coder if writable else pwd.getpwnam('nobody')
     target.mkdir()
@@ -319,10 +355,12 @@ def start():
     credentials = owner.pw_uid, coder.pw_gid
     os.umask(0o027)
     with as_owner(credentials):
-        directories, versions = snapshot(source_fd, target, folders, writable)
-    if folders:
+        directories, versions = snapshot(source_fd, target, selection, writable)
+    if selection:
         os.chmod(FULL.parent, 0o700)
-        os.chown(target, 0, coder.pw_gid)
+        # Atomic editor saves and refreshes of root files need a writable parent.
+        if not selection.files:
+            os.chown(target, 0, coder.pw_gid)
     with socket.socket(socket.AF_UNIX) as server:
         server.bind(SOCKET)
         os.chown(SOCKET, 0, coder.pw_gid)
@@ -333,7 +371,7 @@ def start():
             if not writable:
                 os.setgid(coder.pw_gid)
                 os.setuid(owner.pw_uid)
-            serve(server, source_fd, target, folders, writable, credentials, directories, versions)
+            serve(server, source_fd, target, selection, writable, credentials, directories, versions)
     os.close(source_fd)
     return state
 
@@ -342,4 +380,4 @@ if __name__ == '__main__':
     try:
         print(start())
     except (ValueError, OSError, RecursionError, subprocess.CalledProcessError):
-        sys.exit('HA file access blocked. Check mode, folders, mount, permissions and size.')
+        sys.exit('HA file access blocked. Check mode, selected files and folders, mount, permissions and size.')

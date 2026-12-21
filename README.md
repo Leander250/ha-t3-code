@@ -18,7 +18,7 @@ Install **T3 Code**, keep Protection mode enabled, start the app and choose **Op
 
 Open the [dashboard](t3_code/DOCS.md#dashboard) through Home Assistant ingress to check resource usage, connections, GitHub sign-in and SSH settings. T3 listens on loopback inside the container. T3 Connect makes the environment accessible to signed-in clients through an outbound managed tunnel. [Key-only SSH and SFTP](t3_code/DOCS.md#open-a-remote-project-from-windows) use port 2222 by default. The SSH server stays off until you supply a public key. The app requests no HA API, host network or Docker socket.
 
-[Home Assistant file access](t3_code/DOCS.md#home-assistant-file-access) starts off. Choose read-only access or allow agents to apply changes in selected folders or across the configuration. Supervisor mounts a private writable directory. T3 and SSH users work on copies and can submit files only in a write mode. Keep Protection mode on.
+[Home Assistant file access](t3_code/DOCS.md#home-assistant-file-access) starts off. Choose read-only access or allow agents to apply changes to individual top-level YAML files, selected folders or the full supported configuration. Supervisor mounts a private writable directory. T3 and SSH users work on copies and can submit files only in a write mode. Keep Protection mode on.
 
 [Resource controls and optional monitoring](t3_code/DOCS.md#resource-controls) let you restrict T3 CPU affinity, stop T3 on sustained memory pressure and configure Home Assistant sensors and notifications. For limited configuration access, use the [filtered snapshot](t3_code/DOCS.md#home-assistant-file-access).
 

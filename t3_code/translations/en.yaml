@@ -7,19 +7,32 @@ configuration:
     description: Stop T3 after three high app memory readings five seconds apart. May interrupt jobs. Use 512 or more, or zero to disable. Restart to apply.
   homeassistant_access_mode:
     name: Home Assistant file access
-    description: Automatic keeps previous read settings and starts off on new installs. Choose write-selected with folders or write-all with an empty list. Agents and SSH users can apply changes to live files. Back up first. Restart to apply.
+    description: Automatic preserves previous read settings and starts off on new installs. Expand Files and folders for limited access. Write-all ignores those choices and includes readable secrets. Back up before enabling writes. Restart the app to apply.
+  homeassistant_selection:
+    name: Files and folders
+    description: Select existing items only. A missing item blocks access. Write-selected requires at least one choice. Leave this section closed for write-all.
+    fields:
+      files:
+        name: Configuration files
+        description: Select individual YAML files directly under /config. No folder selection is required.
+      folders:
+        name: Common configuration folders
+        description: Choose top-level folders. Only supported file types are copied. Files can contain secrets.
+      custom_folders:
+        name: Custom configuration folders
+        description: Enter other top-level folder names here, one per entry.
   homeassistant_common_folders:
-    name: Common configuration folders
-    description: Select existing folders only. A missing folder blocks access. Both folder lists apply together. Leave both empty for write-all. Restart the app after changes.
+    name: Previous common folders
+    description: These earlier selections still apply. Move them into Files and folders and clear this list before switching to write-all.
   homeassistant_directories:
-    name: Custom configuration folders
-    description: Enter other top-level folder names here. Previous selections still count. Files may contain secrets even in selected folders.
+    name: Previous custom folders
+    description: These earlier selections still apply. Move them into Files and folders and clear this list before switching to write-all.
   metrics_key:
     name: Optional metrics key
     description: Leave blank to disable. Use a unique random key of 32 to 128 letters, digits, underscores or hyphens for the optional Home Assistant package. Restart to apply.
   homeassistant_config_access:
     name: Previous read setting
-    description: Only used in automatic mode for upgrades. Grants read-only access when the folder list is empty.
+    description: Only used in automatic mode for upgrades. Grants read-only access when no files or folders are selected.
   ssh_authorized_keys:
     name: SSH public keys
     description: Add one OpenSSH public key per entry to enable SSH and SFTP for coder. Empty disables the server. Never enter private keys.

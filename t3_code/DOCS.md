@@ -106,30 +106,32 @@ The host key persists under `/data/ssh`. To revoke a key, remove it in HA and re
 **Upgrade from 1.0.0 or earlier.** The default `automatic` mode preserves the previous off or read-only setting. The old `homeassistant_config_access` switch only affects this mode. Full read access shows a filtered copy refreshed at startup and on request. Git metadata and unsupported files stay excluded. Supervisor mounts the live directory writable behind a root-only directory even when access is off. The local file service accepts refresh requests in read-only mode and allows changes to HA only in write modes. Keep Protection mode enabled.
 
 1. Back up your HA configuration before enabling writes. In **Settings → Apps → T3 Code → Configuration**, choose **Home Assistant file access**.
-2. Under **Common configuration folders**, select existing folders such as `blueprints`, `custom_templates`, `packages`, `themes`, `dashboards`, `custom_components`, `esphome` or `www`. These are suggestions. Some installations only have a few of them. A missing folder blocks the entire selection. The file filters below still apply, so Python and JavaScript files stay excluded.
-3. Enter any other top-level names under **Custom configuration folders**. Use letters, digits, underscores, dots or hyphens. Start each name with a letter, digit or underscore. Previous entries remain here. The app combines both lists and counts duplicates once. To remove a folder, remove it from both lists.
+2. For limited access, expand **Files and folders**. Under **Configuration files**, select any of `configuration.yaml`, `automations.yaml`, `scripts.yaml`, `scenes.yaml`, `groups.yaml` and `customize.yaml`. For example, choose `write-selected` and select just the first three to edit your configuration, automations and scripts. You can leave both folder lists empty.
+3. Optionally select **Common configuration folders** such as `blueprints`, `custom_templates`, `packages`, `themes`, `dashboards`, `custom_components`, `esphome` or `www`. Enter other top-level names under **Custom configuration folders**. Use letters, digits, underscores, dots or hyphens and start with a letter, digit or underscore. Select existing items only. A missing file or folder blocks the selection.
 4. Save and restart the **app** when no jobs are running. Check **Open Web UI → Home Assistant files**. Open the corresponding path as a project in T3.
 
-| Mode | Folder list | Working copy |
+| Mode | Files and folders | Working copy |
 | --- | --- | --- |
 | `automatic` | Optional | Off on a new install. Existing selections stay read-only, as does previous full read access. |
 | `disabled` | Ignored | None |
-| `read-only` | Optional | `/run/ha-selected` with a list, otherwise `/ha/config` |
-| `write-selected` | Required | `/run/ha-selected`, for example `/run/ha-selected/blueprints` |
-| `write-all` | Must be empty | `/ha/config`, including eligible root files such as `configuration.yaml` |
+| `read-only` | Optional | `/run/ha-selected` with a selection, otherwise `/ha/config` |
+| `write-selected` | At least one file or folder | `/run/ha-selected`, for example `/run/ha-selected/automations.yaml` |
+| `write-all` | Saved for reuse, ignored in this mode | `/ha/config`, including all supported readable files |
 
-**Every agent and SSH user shares these permissions.** SFTP edits affect the working copy. A write grant can change HA behavior, including what automations execute. The all-folder modes can expose secrets. Selected folders exclude common secret filenames, but inline credentials and personal information may still be present. Only allow trusted projects and users.
+**Upgrading with saved folder lists.** Earlier selections can still appear as **Previous common folders** or **Previous custom folders**. They count alongside the new choices. Move those entries into **Files and folders** and clear the previous lists before using `write-all`. This keeps configurations that were previously blocked from gaining access during an upgrade.
+
+**Every agent and SSH user shares these permissions.** SFTP edits affect the working copy. A write grant can change HA behavior, including what automations execute. The all-folder modes can expose secrets. Selective access excludes `secrets.yaml`, hidden paths such as `.storage` and common secret filenames. Inline credentials and personal information may still be present. Only allow trusted projects and users.
 
 ### How agents refresh and apply files
 
 Open `/ha/config`, `/run/ha-selected` or one of its selected folders as the project. The app creates an `AGENTS.md` instruction file in the project root and each selected top-level folder. Codex reads project instructions when starting a session. Start a new thread in one of those directories after upgrading. A thread in an unrelated repository or a provider that ignores `AGENTS.md` may need an explicit request. No skill installation is required.
 
-1. Before planning a change, the agent runs `ha-config refresh` and checks for **Refreshed**. This updates the shared working copy from the folders approved at startup, including new and removed files. It also updates the versions used for conflict checks. The command works in read-only mode and never writes to Home Assistant.
+1. Before planning a change, the agent runs `ha-config refresh` and checks for **Refreshed**. This updates the shared working copy from the files and folders approved at startup. Folder refreshes include new and removed files. Individually selected top-level files must still exist. It also updates the versions used for conflict checks. The command works in read-only mode and never writes to Home Assistant.
 2. The agent reads the refreshed files. In write mode, it reviews each intended edit, runs `ha-config apply FILE` and checks for **Applied and verified**. The writer checks for external edits before replacing a file, preserves its owner, group and permissions, and verifies the saved bytes. It does not validate HA syntax, reload configuration or restart HA.
 
 Refresh stops if it finds pending changes to eligible files, including additions or deletions. Avoid concurrent edits. On a conflict, have the agent preserve the draft outside the working copy before reconciling changes. **Restarting the app discards unapplied edits.** A change to folder permissions or access mode requires an app restart. Choose `disabled` and restart to revoke access. Copies in projects or conversations may remain.
 
-The working copy includes readable YAML, JSON, Jinja and Markdown files. Hidden paths, links, special files and the reserved `AGENTS.md` are excluded. The writer supports creating and replacing individual files in existing directories. It refuses to delete files, create directories or replace files with special permission bits or extended attributes. Invalid selections, nested mounts or copies exceeding 4 MiB per file, 64 MiB total or 10,000 entries can block access. Check the app log and narrow the selection if needed.
+The working copy includes readable YAML, JSON, Jinja and Markdown files. Hidden paths, links, special files and the reserved `AGENTS.md` are excluded. For individually selected top-level files, the writer can replace only those exact files. Within approved folders it supports creating and replacing files in existing directories. It refuses to delete files, create directories or replace files with special permission bits or extended attributes. Invalid selections, nested mounts or copies exceeding 4 MiB per file, 64 MiB total or 10,000 entries can block access. Check the app log and narrow the selection if needed.
 
 ## Before leaving a job unattended
 

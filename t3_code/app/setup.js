@@ -144,9 +144,9 @@ async function render(request) {
     'off': 'Access is off. Choose an access mode in the app configuration and restart the app.',
     'read-only': 'Read-only snapshot in /ha/config. Files may contain secrets. Agents can run ha-config refresh.',
     'selected': 'Selected files are available as a read-only snapshot in /run/ha-selected. Agents can run ha-config refresh.',
-    'write-selected': 'Write access to selected folders is on. Agents and SSH users can apply edits from /run/ha-selected to live Home Assistant files with ha-config apply. Agents run ha-config refresh before editing. Restarting discards unapplied edits.',
-    'write-all': 'Write access across Home Assistant configuration folders is on. Agents and SSH users can change live files, including secrets, with ha-config apply from /ha/config. Agents run ha-config refresh before editing. Restarting discards unapplied edits.',
-    'unavailable': 'Access is blocked. Check the mode, selected folders and app log.',
+    'write-selected': 'Write access to selected files and folders is on. Agents and SSH users can apply edits from /run/ha-selected to live Home Assistant files with ha-config apply. Agents run ha-config refresh before editing. Restarting discards unapplied edits.',
+    'write-all': 'Write access to all supported files is on. File and folder selections do not limit access. Agents and SSH users can change live files, including secrets, with ha-config apply from /ha/config. Agents run ha-config refresh before editing. Restarting discards unapplied edits.',
+    'unavailable': 'Access is blocked. Check the mode, selected files and folders, and app log.',
   };
   el('ha-config').textContent = translate(access[haConfig] ?? access.off);
   el('ha-config').dataset.warning = ['write-selected', 'write-all', 'unavailable'].includes(haConfig);

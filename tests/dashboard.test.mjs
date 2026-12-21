@@ -188,6 +188,11 @@ test('file access warnings distinguish selected and all-folder writes and clear 
       await poll();
       assert.equal(notice.dataset.warning, true);
       assert.ok(notice.textContent.includes(path));
+      if (mode === 'write-all') {
+        assert.match(notice.textContent, language === 'de' ? /begrenzt den Zugriff nicht/ : /do not limit access/);
+      } else {
+        assert.match(notice.textContent, language === 'de' ? /Dateien und Ordner/ : /files and folders/);
+      }
       assert.match(notice.textContent, /ha-config apply/);
       assert.match(notice.textContent, /ha-config refresh/);
       assert.match(notice.textContent, language === 'de' ? /Schreibzugriff/ : /Write access/);

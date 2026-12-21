@@ -61,10 +61,14 @@ Sichere die HA-Konfiguration vor der Schreibfreigabe. Unter **Einstellungen → 
 
 - `disabled` sperrt den Zugriff auch bei eingetragenen Ordnern.
 - `read-only` zeigt eine Kopie unter `/ha/config` oder bei einer Auswahl unter `/run/ha-selected`.
-- `write-selected` erfordert mindestens einen vorhandenen Ordner direkt unter /config. Öffne dann `/run/ha-selected/blueprints` als Projekt.
-- `write-all` erfordert eine leere Liste und erlaubt Änderungen unter `/ha/config`, auch an Zugangsdaten.
+- `write-selected` erfordert mindestens eine vorhandene Datei oder einen Ordner direkt unter /config. Öffne `/run/ha-selected` als Projekt.
+- `write-all` ignoriert die neue Auswahl und erlaubt Änderungen unter `/ha/config`, auch an Zugangsdaten. Die Auswahl bleibt für einen späteren Moduswechsel gespeichert.
 
-Unter **Häufige Konfigurationsordner** stehen `blueprints`, `custom_templates`, `packages`, `themes`, `dashboards`, `custom_components`, `esphome` und `www` zur Auswahl. Wähle nur vorhandene Ordner. Ein fehlender Ordner sperrt den gesamten Zugriff. Bisherige Einträge bleiben unter **Weitere Konfigurationsordner** erhalten. Die App kombiniert beide Listen und zählt doppelte Einträge einmal. Entferne einen Ordner aus beiden Listen, um ihn abzuwählen.
+Klappe **Dateien und Ordner** auf. Unter **Konfigurationsdateien** kannst du `configuration.yaml`, `automations.yaml`, `scripts.yaml`, `scenes.yaml`, `groups.yaml` und `customize.yaml` einzeln auswählen. Für die ersten drei Dateien kannst du beide Ordnerlisten leer lassen. Nur die ausgewählten Dateien auf dieser Ebene lassen sich ersetzen. `secrets.yaml` und `.storage` bleiben bei begrenztem Zugriff ausgeschlossen.
+
+Unter **Häufige Konfigurationsordner** stehen `blueprints`, `custom_templates`, `packages`, `themes`, `dashboards`, `custom_components`, `esphome` und `www` zur Auswahl. Andere Namen kannst du unter **Weitere Konfigurationsordner** eintragen. Wähle nur vorhandene Dateien und Ordner. Ein fehlender Eintrag sperrt den Zugriff.
+
+**Beim Update** bleiben bisherige Ordnerlisten zusätzlich aktiv. Übertrage ihre Einträge vor dem Wechsel zu `write-all` in **Dateien und Ordner** und leere die bisherigen Listen. So erhalten zuvor gesperrte Einstellungen beim Update keinen erweiterten Zugriff.
 
 Speichere die Einstellungen, starte die App neu und prüfe den Zugriff im Dashboard. Alle Agenten und SSH-Nutzer teilen die Rechte. Auch ausgewählte Dateien können Zugangsdaten enthalten. Die Kopie enthält lesbare YAML-, JSON-, Jinja- und Markdown-Dateien. Versteckte Pfade, Verknüpfungen und die reservierte `AGENTS.md` bleiben ausgeschlossen. Bei einer Auswahl werden auch typische Namen mit Zugangsdaten ausgelassen. Grenzen der Kopie sind 4 MiB pro Datei, insgesamt 64 MiB und 10.000 Einträge.
 

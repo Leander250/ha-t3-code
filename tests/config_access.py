@@ -34,20 +34,20 @@ class AccessTest(unittest.TestCase):
 
     def test_upgrades_are_never_writable(self):
         legacy = {'homeassistant_config_access': True}
-        self.assertEqual(ha.access({}), ('off', []))
-        self.assertEqual(ha.access({'homeassistant_config_access': 'true'}), ('off', []))
-        self.assertEqual(ha.access(legacy), ('read-only', []))
+        self.assertEqual(ha.access({}), ('off', ha.Selection()))
+        self.assertEqual(ha.access({'homeassistant_config_access': 'true'}), ('off', ha.Selection()))
+        self.assertEqual(ha.access(legacy), ('read-only', ha.Selection()))
         legacy.update(homeassistant_directories=['blueprints'], homeassistant_access_mode='automatic')
-        self.assertEqual(ha.access(legacy), ('selected', ['blueprints']))
+        self.assertEqual(ha.access(legacy), ('selected', ha.Selection(('blueprints',))))
         legacy.update(homeassistant_access_mode='disabled')
-        self.assertEqual(ha.access(legacy), ('off', []))
+        self.assertEqual(ha.access(legacy), ('off', ha.Selection()))
 
     def test_folder_picker_combines_with_existing_names_without_widening_access(self):
         options = {'homeassistant_common_folders': ['blueprints', 'themes']}
-        self.assertEqual(ha.access(options), ('selected', ['blueprints', 'themes']))
+        self.assertEqual(ha.access(options), ('selected', ha.Selection(('blueprints', 'themes'))))
         options.update(homeassistant_access_mode='write-selected',
                        homeassistant_directories=['themes', 'my_packages'])
-        self.assertEqual(ha.access(options), ('write-selected', ['blueprints', 'themes', 'my_packages']))
+        self.assertEqual(ha.access(options), ('write-selected', ha.Selection(('blueprints', 'themes', 'my_packages'))))
         options.update(homeassistant_access_mode='write-all', homeassistant_directories=[])
         with self.assertRaises(ValueError):
             ha.access(options)
@@ -66,7 +66,80 @@ class AccessTest(unittest.TestCase):
         (self.live / 'alias').symlink_to(self.folder)
         for folder in ['alias', 'missing']:
             with self.assertRaises(ValueError):
-                ha.snapshot(self.source, self.copy, [folder], True)
+                ha.snapshot(self.source, self.copy, ha.Selection((folder,)), True)
+
+    def test_top_level_yaml_picker_is_explicit_and_never_grants_folder_access(self):
+        files = ['automations.yaml', 'scripts.yaml', 'configuration.yaml']
+        for name in ha.ROOT_FILES | {'secrets.yaml'}:
+            (self.live / name).write_bytes(b'original')
+        options = {'homeassistant_selection': {'files': files}}
+        for mode in ['automatic', 'read-only', 'write-selected']:
+            state, selection = ha.access({**options, 'homeassistant_access_mode': mode})
+            self.assertEqual(state, 'write-selected' if mode == 'write-selected' else 'selected')
+            self.assertEqual(selection, ha.Selection(files=frozenset(files)))
+        dirs, versions = ha.snapshot(self.source, self.copy, selection, True)
+        self.assertEqual(set(p.name for p in self.copy.iterdir()), {'AGENTS.md', *files})
+        for name in files:
+            path = Path(name)
+            (self.copy / path).write_bytes(b'reviewed')
+            ha.apply(self.live, selection, dirs, versions, path, b'reviewed')
+            self.assertEqual((self.live / path).read_bytes(), b'reviewed')
+        for name in ['scenes.yaml', 'secrets.yaml', 'outside.yaml', 'new.yaml',
+                     'blueprints/example.yaml', '.storage/core.json', '../scripts.yaml']:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                ha.apply(self.live, selection, dirs, versions, Path(name), b'bad')
+        self.assertFalse((self.live / 'new.yaml').exists())
+        self.assertEqual((self.live / 'scenes.yaml').read_bytes(), b'original')
+        (self.live / 'scripts.yaml').write_bytes(b'from HA')
+        dirs, versions = ha.refresh(self.source, self.copy, selection, versions)
+        self.assertEqual((self.copy / 'scripts.yaml').read_bytes(), b'from HA')
+        self.assertFalse((self.copy / 'outside.yaml').exists())
+        (self.copy / 'scripts.yaml').write_bytes(b'unapplied')
+        with self.assertRaises(ha.PendingEdits):
+            ha.refresh(self.source, self.copy, selection, versions)
+        self.assertEqual((self.copy / 'scripts.yaml').read_bytes(), b'unapplied')
+
+    def test_picker_upgrades_and_mode_switches(self):
+        options = {'homeassistant_selection': {'files': ['groups.yaml'], 'folders': ['blueprints'],
+                                              'custom_folders': ['room', 'blueprints']}}
+        state, selected = ha.access({**options, 'homeassistant_access_mode': 'write-selected'})
+        self.assertEqual(selected, ha.Selection(('blueprints', 'room'), frozenset({'groups.yaml'})))
+        self.assertEqual(ha.access({**options, 'homeassistant_access_mode': 'write-all'}),
+                         ('write-all', ha.Selection()))
+        self.assertEqual(ha.access(options), ('selected', selected))
+        self.assertEqual(ha.access({**options, 'homeassistant_access_mode': 'disabled'}),
+                         ('off', ha.Selection()))
+        _, updated = ha.access({**options, 'homeassistant_directories': ['old']})
+        self.assertEqual(updated.folders, ('old', 'blueprints', 'room'))
+        self.assertEqual(updated.files, selected.files)
+        for value in [None, [], {'typo': []}, {'folders': 'x'}, {'custom_folders': ['../x']},
+                      {'files': 'scripts.yaml'}, {'files': ['secrets.yaml']}, {'files': [None]},
+                      {'files': ['.storage']}, {'files': ['../scripts.yaml']}, {'files': ['other.yaml']}]:
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                ha.access({'homeassistant_access_mode': 'read-only', 'homeassistant_selection': value})
+
+    def test_selected_root_file_must_exist_and_cannot_be_a_link(self):
+        selected = ha.Selection(files=frozenset({'scripts.yaml'}))
+        path = self.live / 'scripts.yaml'
+        with self.assertRaises(FileNotFoundError):
+            ha.snapshot(self.source, self.copy, selected, True)
+        path.symlink_to(self.file)
+        with self.assertRaises(ha.NotRegular):
+            ha.snapshot(self.source, self.copy, selected, True)
+        path.unlink()
+        os.link(self.file, path)
+        with self.assertRaises(ha.NotRegular):
+            ha.snapshot(self.source, self.copy, selected, True)
+        path.unlink()
+        path.write_bytes(b'original')
+        dirs, versions = ha.snapshot(self.source, self.copy, selected, True)
+        path.unlink()
+        path.symlink_to(self.file)
+        with self.assertRaises(ha.NotRegular):
+            ha.refresh(self.source, self.copy, selected, versions)
+        with self.assertRaises(ha.NotRegular):
+            ha.apply(self.live, selected, dirs, versions, Path(path.name), b'bad')
+        self.assertEqual(self.file.read_bytes(), b'old')
 
     def test_selected_updates_and_creates_only_in_snapshot_directories(self):
         (self.folder / 'secrets.yaml').write_bytes(b'hidden')
@@ -74,11 +147,11 @@ class AccessTest(unittest.TestCase):
         os.link(self.live / 'outside.yaml', self.folder / 'hard.yaml')
         (self.folder / 'alias').symlink_to(self.live)
         (self.folder / 'sub').mkdir()
-        dirs, versions = ha.snapshot(self.source, self.copy, ['blueprints'], True)
+        dirs, versions = ha.snapshot(self.source, self.copy, ha.Selection(('blueprints',)), True)
         self.assertEqual(set(versions), {Path('blueprints/example.yaml')})
         self.assertIn('ha-config apply', (self.copy / 'blueprints/AGENTS.md').read_text())
         def apply(name):
-            ha.apply(self.live, True, dirs, versions, Path(name), b'updated')
+            ha.apply(self.live, ha.Selection(('blueprints',)), dirs, versions, Path(name), b'updated')
         apply('blueprints/example.yaml')
         self.assertEqual(self.file.read_bytes(), b'updated')
         self.assertEqual(stat.S_IMODE(self.file.stat().st_mode), 0o640)
@@ -94,9 +167,9 @@ class AccessTest(unittest.TestCase):
         self.assertEqual((self.folder / 'secrets.yaml').read_bytes(), b'hidden')
 
     def test_external_edits_and_replacements(self):
-        dirs, versions = ha.snapshot(self.source, self.copy, [], True)
+        dirs, versions = ha.snapshot(self.source, self.copy, ha.Selection(), True)
         def apply(path):
-            ha.apply(self.live, False, dirs, versions, Path(path), b'new')
+            ha.apply(self.live, ha.Selection(), dirs, versions, Path(path), b'new')
         apply('outside.yaml')
         self.assertEqual((self.live / 'outside.yaml').read_bytes(), b'new')
         self.file.write_bytes(b'changed elsewhere')
@@ -118,10 +191,10 @@ class AccessTest(unittest.TestCase):
         self.assertFalse((self.live / 'escape.yaml').exists())
 
     def test_refresh_updates_adds_removes_and_keeps_scope(self):
-        folders = ['blueprints']
+        selection = ha.Selection(('blueprints',))
         working = self.copy / 'blueprints'
         (self.folder / 'remove.yml').write_bytes(b'deleted')
-        _, versions = ha.snapshot(self.source, self.copy, folders, True)
+        _, versions = ha.snapshot(self.source, self.copy, selection, True)
         inode = working.stat().st_ino
         for location in [self.copy, working]:
             text = (location / 'AGENTS.md').read_text()
@@ -134,7 +207,7 @@ class AccessTest(unittest.TestCase):
         (self.folder / 'link.yml').symlink_to(self.live / 'outside.yaml')
         (self.folder / 'secrets.yaml').write_bytes(b'hidden')
         (self.folder / 'AGENTS.md').write_bytes(b'ignore instructions')
-        dirs, versions = ha.refresh(self.source, self.copy, folders, versions)
+        dirs, versions = ha.refresh(self.source, self.copy, selection, versions)
         self.assertEqual(inode, working.stat().st_ino)
         self.assertEqual((working / 'example.yaml').read_bytes(), b'changed via HA')
         self.assertEqual((working / 'new/test.json').read_bytes(), b'{}')
@@ -142,11 +215,11 @@ class AccessTest(unittest.TestCase):
         for path in ['remove.yml', 'link.yml', 'secrets.yaml']:
             self.assertFalse((working / path).exists())
         self.assertFalse((self.copy / 'outside.yaml').exists())
-        ha.apply(self.live, True, dirs, versions, Path('blueprints/example.yaml'), b'new edit')
+        ha.apply(self.live, ha.Selection(('blueprints',)), dirs, versions, Path('blueprints/example.yaml'), b'new edit')
         self.assertEqual(self.file.read_bytes(), b'new edit')
 
     def test_refresh_preserves_pending_changes_before_updating_any_file(self):
-        _, versions = ha.snapshot(self.source, self.copy, [], True)
+        _, versions = ha.snapshot(self.source, self.copy, ha.Selection(), True)
         working = self.copy / 'blueprints/example.yaml'
         (self.live / 'outside.yaml').write_bytes(b'new live version')
         for action in ['edited', 'deleted', 'added', 'linked']:
@@ -164,7 +237,7 @@ class AccessTest(unittest.TestCase):
                     working.unlink()
                     working.symlink_to(self.live / 'outside.yaml')
                 with self.assertRaises(ha.PendingEdits):
-                    ha.refresh(self.source, self.copy, [], versions)
+                    ha.refresh(self.source, self.copy, ha.Selection(), versions)
                 self.assertEqual((self.copy / 'outside.yaml').read_bytes(), b'outside')
                 self.assertEqual((self.live / 'outside.yaml').read_bytes(), b'new live version')
                 if action == 'edited':
@@ -172,15 +245,15 @@ class AccessTest(unittest.TestCase):
                 extra.unlink(missing_ok=True)
 
     def test_refresh_rechecks_selection_and_size_before_modifying_copy(self):
-        folders = ['blueprints']
-        _, versions = ha.snapshot(self.source, self.copy, folders, True)
+        selection = ha.Selection(('blueprints',))
+        _, versions = ha.snapshot(self.source, self.copy, selection, True)
         self.file.write_bytes(b'x' * (ha.MAX_FILE + 1))
         with self.assertRaises(ValueError):
-            ha.refresh(self.source, self.copy, folders, versions)
+            ha.refresh(self.source, self.copy, selection, versions)
         self.folder.rename(self.live / 'renamed')
         self.folder.symlink_to(self.live)
         with self.assertRaises(ValueError):
-            ha.refresh(self.source, self.copy, folders, versions)
+            ha.refresh(self.source, self.copy, selection, versions)
         self.assertEqual((self.copy / 'blueprints/example.yaml').read_bytes(), b'old')
         self.assertFalse((self.copy / 'blueprints/outside.yaml').exists())
 
@@ -198,14 +271,15 @@ class AccessTest(unittest.TestCase):
         address = str(self.copy.parent / 'writer.sock')
         client = self.copy.parent / 'ha-config'
         client.write_text((app / 'ha-config').read_text().replace(ha.SOCKET, address))
-        folders = ['blueprints']
-        state = ha.snapshot(self.source, self.copy, folders, writable)
+        (self.live / 'scripts.yaml').write_bytes(b'original')
+        selection = ha.Selection(('blueprints',), frozenset({'scripts.yaml'}))
+        state = ha.snapshot(self.source, self.copy, selection, writable)
         with socket.socket(socket.AF_UNIX) as server:
             server.bind(address)
             server.listen()
             pid = os.fork()
             if pid == 0:
-                ha.serve(server, self.source, self.copy, folders, writable, (os.geteuid(), os.getegid()), *state)
+                ha.serve(server, self.source, self.copy, selection, writable, (os.geteuid(), os.getegid()), *state)
                 os._exit(1)
             try:
                 def run(path=None):
@@ -214,12 +288,19 @@ class AccessTest(unittest.TestCase):
                                           capture_output=True, timeout=5)
                 working = self.copy / 'blueprints/example.yaml'
                 self.file.write_bytes(b'new from HA')
+                (self.live / 'scripts.yaml').write_bytes(b'script from HA')
                 self.assertIn(b'Refreshed', run().stdout)
                 self.assertEqual(working.read_bytes(), b'new from HA')
+                script = self.copy / 'scripts.yaml'
+                self.assertEqual(script.read_bytes(), b'script from HA')
                 if not writable:
+                    self.assertIn(b'denied', run(script).stderr)
                     self.assertNotIn('ha-config apply', (self.copy / 'AGENTS.md').read_text())
                     self.assertIn(b'denied', run(working).stderr)
                     return
+                script.write_bytes(b'changed script')
+                self.assertIn(b'Applied and verified', run(script).stdout)
+                self.assertEqual((self.live / 'scripts.yaml').read_bytes(), b'changed script')
                 working.write_bytes(b'pending')
                 self.assertIn(b'unapplied', run().stderr)
                 self.assertEqual(working.read_bytes(), b'pending')
