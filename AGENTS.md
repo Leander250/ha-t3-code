@@ -18,6 +18,8 @@
 ## Releases
 
 - Preserve all previous GitHub Releases, tags and published container images. Never delete or overwrite them, move a published tag or reuse a version.
+- For every app release, check the latest stable upstream T3 Code release. Before testing, pin that runtime in `t3_code/fetch.sh` and verify the SHA-256 checksums for both amd64 and arm64. Record the bundled runtime version in the changelog.
+- During upgrade testing, verify that T3 Code Test runs the expected server version and that T3 Desktop can connect over SSH.
 - Update the version in `t3_code/config.yaml` and add a matching entry at the top of `t3_code/CHANGELOG.md`. Describe breaking changes and link to upgrade steps.
 - Follow the development checks in `README.md`. Test upgrades from the previous image and run `bash tests/providers.sh` before publishing. Provider installation and updates belong to T3 Code. Keep provider binaries out of the image.
 - Check the remote tags and GitHub Releases before publishing. Push the branch first, then push a new annotated `vX.Y.Z` tag for the same commit separately.
