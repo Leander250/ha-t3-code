@@ -1,0 +1,39 @@
+#!/usr/bin/python3 -I
+"""Send one reviewed file to the private HA writer as the coding user."""
+import argparse
+import json
+import os
+from pathlib import Path
+import socket
+import stat
+import sys
+
+parser = argparse.ArgumentParser(description='Apply one reviewed Home Assistant configuration file.')
+parser.add_argument('action', choices=['apply'])
+parser.add_argument('file', type=Path)
+args = parser.parse_args()
+try:
+    path = args.file.absolute()
+    if path.resolve(strict=True) != path:
+        sys.exit('Use the original file path without links or parent references.')
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd, 'rb') as stream:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            sys.exit('Expected a regular file without links.')
+        data = stream.read(4 * 1024 * 1024 + 1)
+        if len(data) > 4 * 1024 * 1024:
+            sys.exit('File exceeds 4 MiB.')
+    with socket.socket(socket.AF_UNIX) as client:
+        client.settimeout(15)
+        client.connect('/run/ha-config.sock')
+        request = {'path': str(path), 'size': len(data)}
+        client.sendall(json.dumps(request).encode() + b'\n' + data)
+        client.shutdown(socket.SHUT_WR)
+        with client.makefile('rb') as response:
+            result = response.read(1024).decode()
+        if result != 'Applied and verified':
+            sys.exit(result or 'No confirmation from the HA writer.')
+        print(result, path)
+except OSError as error:
+    sys.exit(f'Cannot apply file. Check write mode and file access. {error}')

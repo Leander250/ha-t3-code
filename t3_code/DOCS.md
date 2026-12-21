@@ -101,23 +101,31 @@ Host ha-t3
 
 The host key persists under `/data/ssh`. To revoke a key, remove it in HA and restart the app. Clear the list to stop SSH entirely. A separate Home Assistant SSH app connects to a different container.
 
-## Read Home Assistant configuration files
+## Home Assistant file access
 
-For limited access, leave full access off and add **Selected configuration folders**, one top-level folder name per entry, such as `blueprints`. Restart the app to create or refresh a read-only copy at `/run/ha-selected`. A nonempty list takes precedence over full access and blocks the live tree. To revoke access, clear the list, keep full access off and restart. Previously copied files may persist in projects or conversations.
+**Upgrade from 1.0.0 or earlier.** The default `automatic` mode preserves the previous off or read-only setting. The old `homeassistant_config_access` switch only affects this mode. Full read access now shows a filtered copy refreshed at app startup. Live updates, Git metadata and unsupported files are no longer visible. Supervisor mounts the live directory writable behind a root-only directory even when access is off. Only write modes start the local service that can apply changes. Keep Protection mode enabled.
 
-Only plain YAML, JSON, Jinja and Markdown files are included. Hidden paths, symbolic and hard links, files larger than 4 MiB and common secret filenames are blocked. A missing folder, excessive size (64 MiB total), too many entries (10,000) or an invalid name can make the snapshot unavailable. Review selected directories first. **Inline secrets and personal information can still be present.**
+1. Back up your HA configuration before enabling writes. In **Settings → Apps → T3 Code → Configuration**, choose **Home Assistant file access**.
+2. For selected folders, enter one existing top-level folder per entry under **Selected configuration folders**, for example `blueprints`. Use letters, digits, underscores, dots or hyphens. Start each name with a letter, digit or underscore.
+3. Save and restart the **app** when no jobs are running. Check **Open Web UI → Home Assistant files**. Open the corresponding path as a project in T3.
 
-For full read-only access, leave the list empty and follow the steps below.
+| Mode | Folder list | Working copy |
+| --- | --- | --- |
+| `automatic` | Optional | Off on a new install. Existing selections stay read-only, as does previous full read access. |
+| `disabled` | Ignored | None |
+| `read-only` | Optional | `/run/ha-selected` with a list, otherwise `/ha/config` |
+| `write-selected` | Required | `/run/ha-selected`, for example `/run/ha-selected/blueprints` |
+| `write-all` | Must be empty | `/ha/config`, including eligible root files such as `configuration.yaml` |
 
-Access is off by default, including after an upgrade. Leave **Protection mode** on. This setting applies to every T3 project, agent and SSH/SFTP session in the app. Anyone with access can copy readable files, which may include `secrets.yaml`, tokens and other private data.
+**Every agent and SSH user shares these permissions.** SFTP edits affect the working copy. A write grant can change HA behavior, including what automations execute. The all-folder modes can expose secrets. Selected folders exclude common secret filenames, but inline credentials and personal information may still be present. Only allow trusted projects and users.
 
-1. In **Settings → Apps → T3 Code → Configuration**, enable **Read Home Assistant configuration files** (`homeassistant_config_access`).
-2. Save and restart **T3 Code** when no jobs are running. Choose **Open Web UI** and check **Home Assistant files** for the active setting.
-3. In the remote T3 terminal, run `ls -l /ha/config/configuration.yaml`. Open `/ha/config` to inspect the live configuration. Keep edits and build outputs in a writable project under `/data/home/projects`.
+### Applying an edit
 
-To revoke access, turn the switch off, save and restart the app. Copies already made in projects or conversations remain there.
+Ask the agent to edit a file in the working copy and apply the change. The app supplies an `AGENTS.md` in the writable project with instructions for the agent to review each change, run `ha-config apply FILE` and check for **Applied and verified**. Agents that ignore project instructions may need an explicit request to apply. A successful command verifies the saved bytes. It does not validate HA syntax, reload configuration or restart HA.
 
-Supervisor mounts the configuration folder read-only on every start. With access off, only container root can traverse its parent directory. With access on, the non-root `coder` account can read files allowed by their existing permissions. The app never changes permissions on HA files. If the mount is missing, writable or inaccessible to `coder`, the app keeps access blocked and reports this in the Web UI and log.
+The writer checks for external edits before replacing a file and preserves its owner, group and permissions. Avoid simultaneous edits. On conflict, keep the proposed change in a separate project, restart the app to refresh the copy and ask the agent to reconcile it with the current version. **Restarting the app discards unapplied edits.** Choose `disabled` and restart to revoke access. Copies in projects or conversations may remain.
+
+The working copy includes readable YAML, JSON, Jinja and Markdown files. Hidden paths, links, special files and the reserved `AGENTS.md` are excluded. The writer supports creating and replacing individual files in existing directories. It refuses to delete files, create directories or replace files with special permission bits or extended attributes. Invalid selections, nested mounts or copies exceeding 4 MiB per file, 64 MiB total or 10,000 entries can block access. Check the app log and narrow the selection if needed.
 
 ## Before leaving a job unattended
 

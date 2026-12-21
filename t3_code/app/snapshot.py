@@ -1,59 +1,272 @@
-# Runs before SSH and T3, as nobody with the coder group. Only the snapshot
-# is exposed to coder. The live configuration stays behind the /ha gate.
+"""Build the working copy before SSH/T3 start. Only the writer sees the live mount."""
+from contextlib import contextmanager
+import hashlib
 import json
 import os
 from pathlib import Path
+import pwd
 import re
+import secrets
+import socket
 import stat
+import subprocess
 import sys
 
-source = Path('/ha/config')
-target = Path('/run/ha-selected')
-excluded = re.compile(r'secret|password|credential|token|private[_-]?key', re.I)
-extensions = {'.yaml', '.yml', '.json', '.jinja', '.jinja2', '.j2', '.md'}
+LIVE = Path('/ha-live/config')
+FULL = Path('/ha/config')
+SELECTED = Path('/run/ha-selected')
+SOCKET = '/run/ha-config.sock'
+MAX_FILE = 4 * 1024 * 1024
+EXCLUDED = re.compile(r'secret|password|credential|token|private[_-]?key', re.I)
+EXTENSIONS = {'.yaml', '.yml', '.json', '.jinja', '.jinja2', '.j2', '.md'}
+INSTRUCTIONS = """# Home Assistant working copy
+
+After editing, review the diff and run `ha-config apply FILE` yourself for each
+intended change. Use the file's absolute path. Check for "Applied and verified"
+before reporting success. On conflict, stop and report it. Never overwrite another
+edit, reload or restart Home Assistant without authorization. Unapplied changes
+disappear when this app restarts.
+"""
 
 
-def copy_selected():
-    selection = json.load(sys.stdin)
-    if not isinstance(selection, list) or not selection:
+def access(options):
+    folders = options.get('homeassistant_directories', [])
+    mode = options.get('homeassistant_access_mode', 'automatic')
+    if mode == 'disabled':
+        return 'off', []
+    if not isinstance(folders, list):
         raise ValueError()
+    for name in folders:
+        if (not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*', name)
+                or EXCLUDED.search(name)):
+            raise ValueError()
+    if len(set(folders)) != len(folders):
+        raise ValueError()
+    if mode == 'automatic':
+        if not folders and options.get('homeassistant_config_access') is not True:
+            return 'off', []
+        mode = 'read-only'
+    if mode == 'read-only':
+        return ('selected' if folders else 'read-only'), folders
+    # Clearing a selection must never silently expand write access.
+    if (mode == 'write-selected' and folders) or (mode == 'write-all' and not folders):
+        return mode, folders
+    raise ValueError()
+
+
+def permitted(name, selected):
+    return (not name.startswith('.') and name != 'AGENTS.md'
+            and Path(name).suffix.lower() in EXTENSIONS
+            and not (selected and EXCLUDED.search(name)))
+
+
+def identity(info):
+    return info.st_dev, info.st_ino
+
+
+class NotRegular(ValueError):
+    pass
+
+
+def read_file(parent, name):
+    info = os.stat(name, dir_fd=parent, follow_symlinks=False)
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise NotRegular()
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    with os.fdopen(fd, 'rb') as stream:
+        if not os.path.samestat(info, os.fstat(fd)):
+            raise ValueError()
+        data = stream.read(MAX_FILE + 1)
+        if len(data) > MAX_FILE:
+            raise ValueError()
+        return data, info
+
+
+def version(data, info):
+    return identity(info), info.st_ctime_ns, hashlib.sha256(data).digest()
+
+
+def snapshot(source, target, folders, writable):
+    directories, versions = {}, {}
     remaining = 64 * 1024 * 1024
     entries = 10000
-    os.umask(0o027)
-    for name in selection:
-        if not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*', name):
-            raise ValueError()
-        base = source / name
-        if base.is_symlink() or not base.is_dir() or excluded.search(name):
+    if writable:
+        (target / 'AGENTS.md').write_text(INSTRUCTIONS)
+    for folder in folders or ['']:
+        base = source / folder
+        if base.is_symlink() or not base.is_dir():
             raise ValueError()
         for root, dirs, files, parent in os.fwalk(base, follow_symlinks=False):
             entries -= len(dirs) + len(files) + 1
             if entries < 0:
                 raise ValueError()
-            dirs[:] = [d for d in dirs if not d.startswith('.') and not excluded.search(d)]
-            dest = target / Path(root).relative_to(source)
+            dirs[:] = [d for d in dirs if not d.startswith('.') and d != '__pycache__'
+                       and not (folders and EXCLUDED.search(d))]
+            relative = Path(root).relative_to(source)
+            directories[relative] = identity(os.fstat(parent))
+            dest = target / relative
             dest.mkdir(parents=True, exist_ok=True)
-            for file in files:
-                if file.startswith('.') or excluded.search(file) or Path(file).suffix.lower() not in extensions:
-                    continue
-                info = os.stat(file, dir_fd=parent, follow_symlinks=False)
-                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            if writable and folders and Path(root) == base:
+                (dest / 'AGENTS.md').write_text(INSTRUCTIONS)
+            for name in files:
+                if not permitted(name, folders):
                     continue
                 try:
-                    fd = os.open(file, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
-                except PermissionError:
+                    data, info = read_file(parent, name)
+                except (PermissionError, FileNotFoundError, NotRegular):
                     continue
-                with os.fdopen(fd, 'rb') as stream:
-                    if not os.path.samestat(info, os.fstat(fd)):
-                        raise ValueError()
-                    data = stream.read(min(remaining, 4 * 1024 * 1024) + 1)
-                    if len(data) > min(remaining, 4 * 1024 * 1024):
-                        raise ValueError()
-                    remaining -= len(data)
-                    (dest / file).write_bytes(data)
+                remaining -= len(data)
+                if remaining < 0:
+                    raise ValueError()
+                (dest / name).write_bytes(data)
+                versions[relative / name] = version(data, info)
+        if Path(folder) not in directories:
+            raise ValueError()
+    return directories, versions
 
 
-try:
-    copy_selected()
-except (ValueError, OSError, RecursionError):
-    sys.exit('Cannot create selected configuration snapshot. Check directories, access and size.')
+@contextmanager
+def open_directory(source, path, expected):
+    # Pin each component. A symlink or replacement since startup invalidates the grant.
+    fd = os.open(source, os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        for component in path.parts:
+            child = os.open(component, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = child
+        if identity(os.fstat(fd)) != expected:
+            raise ValueError()
+        yield fd
+    finally:
+        os.close(fd)
+
+
+class Conflict(Exception):
+    pass
+
+
+def apply(source, selected, directories, versions, path, data):
+    if (path.is_absolute() or '..' in path.parts or path.parent not in directories
+            or not permitted(path.name, selected) or len(data) > MAX_FILE):
+        raise ValueError()
+    name = path.name
+    with open_directory(source, path.parent, directories[path.parent]) as parent:
+        expected = versions.get(path)
+        if expected is not None:
+            current, info = read_file(parent, name)
+            if version(current, info) != expected:
+                raise Conflict()
+            if current == data:
+                return
+            # Replacing a file with ACLs or special bits could change its permissions.
+            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+            try:
+                if os.listxattr(fd) or info.st_mode & 0o7000:
+                    raise ValueError()
+            finally:
+                os.close(fd)
+        temp = '.ha-t3-' + secrets.token_hex(16)
+        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=parent)
+        try:
+            with os.fdopen(fd, 'wb') as stream:
+                stream.write(data)
+                stream.flush()
+                if expected is not None:
+                    os.fchown(fd, info.st_uid, info.st_gid)
+                    os.fchmod(fd, stat.S_IMODE(info.st_mode))
+                else:
+                    os.fchmod(fd, 0o644)
+                os.fsync(fd)
+            if expected is None:
+                # Create without clobbering a new, excluded or previously unreadable file.
+                os.link(temp, name, src_dir_fd=parent, dst_dir_fd=parent)
+            else:
+                if version(*read_file(parent, name)) != expected:
+                    raise Conflict()
+                os.replace(temp, name, src_dir_fd=parent, dst_dir_fd=parent)
+        finally:
+            try:
+                os.unlink(temp, dir_fd=parent)
+            except FileNotFoundError:
+                pass
+        os.fsync(parent)
+        saved, info = read_file(parent, name)
+        if saved != data:
+            raise Conflict()
+        versions[path] = version(saved, info)
+
+
+def serve(server, target, directories, versions):
+    # The unprivileged client sends bytes, never a local path for root to read.
+    while True:
+        client, _ = server.accept()
+        with client:
+            client.settimeout(5)
+            try:
+                with client.makefile('rb') as stream:
+                    request = json.loads(stream.readline(8192))
+                    path = Path(request['path']).relative_to(target)
+                    data = stream.read(MAX_FILE + 1)
+                    if len(data) != request['size']:
+                        raise ValueError()
+                apply(LIVE, target == SELECTED, directories, versions, path, data)
+                reply = b'Applied and verified'
+            except (Conflict, FileExistsError, FileNotFoundError):
+                reply = b'Conflict: live file changed or already exists. Review before retrying.'
+            except (OSError, ValueError, TypeError, KeyError, RecursionError):
+                reply = b'Apply failed. Check path, file type, permissions and size.'
+            try:
+                client.sendall(reply)
+            except OSError:
+                pass
+
+
+def start():
+    state, folders = access(json.loads(Path('/data/options.json').read_text()))
+    if state == 'off':
+        return state
+    writable = state in ('write-selected', 'write-all')
+    mounts = subprocess.check_output(['findmnt', '-rn', '--mountpoint', LIVE, '--submounts',
+                                      '--output', 'VFS-OPTIONS'], text=True).splitlines()
+    if len(mounts) != 1 or (writable and 'rw' not in mounts[0].split(',')):
+        raise ValueError()
+    target = SELECTED if folders else FULL
+    coder = pwd.getpwnam('coder')
+    owner = coder if writable else pwd.getpwnam('nobody')
+    target.mkdir()
+    os.chown(target, owner.pw_uid, coder.pw_gid)
+    os.chmod(target, 0o750)
+    # Copy with ordinary file permissions before any agent or SSH process exists.
+    os.chmod(LIVE.parent, 0o750)
+    os.chmod(FULL.parent, 0o750)
+    os.setgroups([])
+    os.setegid(coder.pw_gid)
+    os.seteuid(owner.pw_uid)
+    os.umask(0o027)
+    try:
+        directories, versions = snapshot(LIVE, target, folders, writable)
+    finally:
+        os.seteuid(0)
+        os.setegid(0)
+        os.chmod(LIVE.parent, 0o700)
+    if folders:
+        os.chmod(FULL.parent, 0o700)
+        os.chown(target, 0, coder.pw_gid)
+    if writable:
+        server = socket.socket(socket.AF_UNIX)
+        server.bind(SOCKET)
+        os.chown(SOCKET, 0, coder.pw_gid)
+        os.chmod(SOCKET, 0o660)
+        server.listen(4)
+        if os.fork() == 0:
+            os.dup2(2, 1)
+            serve(server, target, directories, versions)
+        server.close()
+    return state
+
+
+if __name__ == '__main__':
+    try:
+        print(start())
+    except (ValueError, OSError, RecursionError, subprocess.CalledProcessError):
+        sys.exit('HA file access blocked. Check mode, folders, mount, permissions and size.')

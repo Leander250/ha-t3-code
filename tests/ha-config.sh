@@ -53,12 +53,12 @@ remote() {
     -o UserKnownHostsFile=/known -i /client -p 2222 coder@172.30.32.3 "$1"
 }
 blocked() {
-  coder 'test ! -x /ha && test ! -r /ha/config/configuration.yaml && test ! -w /data/options.json'
+  coder 'test ! -x /ha-live && test ! -x /ha && test ! -r /ha/config/configuration.yaml && test ! -w /data/options.json'
 }
 
 # Existing app options have no switch. Start locked and verify SSH too.
 options '{}'
-boot -v "$config:/ha/config:ro"
+boot -v "$config:/ha-live/config:rw"
 status off
 blocked
 # Exercise real cli checks, cgroup samples and the public subset of SSH state.
@@ -147,11 +147,11 @@ coder '
 '
 remote '
   curl -fs --retry 30 --retry-connrefused --retry-delay 1 http://127.0.0.1:3773/ >/dev/null &&
-  t3 project add /ha/config &&
-  git -c safe.directory=/ha/config -C /ha/config --no-optional-locks status --short
+  t3 project add /ha/config
 '
 remote 'test "$(cat /data/home/shortcut)" = example && test ! -w /ha/config/configuration.yaml'
-if docker exec "$id" touch /ha/config/new 2>/dev/null; then exit 1; fi
+coder 'test ! -x /ha-live && test ! -S /run/ha-config.sock'
+if remote 'ha-config apply /ha/config/configuration.yaml'; then exit 1; fi
 
 for value in false '"true"'; do
   options "{\"homeassistant_config_access\":$value}"
@@ -165,6 +165,8 @@ done
 docker exec "$supervisor" sh -ec '
   mkdir /fixture/nested/.storage
   echo allowed > /fixture/nested/example.yaml
+  chmod 640 /fixture/nested/example.yaml
+  chgrp coder /fixture/nested/example.yaml
   echo secret > /fixture/nested/secrets.yaml
   echo hidden > /fixture/nested/.storage/hidden.json
   echo private > /fixture/nested/private.yaml
@@ -199,18 +201,70 @@ for folder in alias ../nested; do
   coder 'test ! -e /run/ha-selected && test "$(curl -s -o /dev/null -w "%{http_code}" -H "X-T3-Metrics: abcdefghijklmnopqrstuvwxyz123456" http://127.0.0.1:8099/metrics)" = 403'
 done
 
-# An explicit opt-in still requires a genuine read-only mount throughout.
-options '{"homeassistant_config_access":true}'
+# Only the broker can apply changes, even over SSH. No host files are mounted.
+options '{"homeassistant_access_mode":"write-selected","homeassistant_directories":["nested"]}'
+docker restart "$id" >/dev/null
+status write-selected
+blocked
+remote '
+  set -e
+  cd /run/ha-selected/nested
+  grep -q "ha-config apply" AGENTS.md
+  test ! -r /ha-live/config/configuration.yaml
+  echo edited >example.yaml
+  ha-config apply example.yaml
+  echo new >new.yaml
+  ha-config apply new.yaml
+  echo forbidden >secrets.yaml
+  if ha-config apply secrets.yaml; then exit 1; fi
+  if ha-config apply private.yaml; then exit 1; fi
+'
+docker exec "$supervisor" sh -ec '
+  cd /fixture/nested
+  test "$(cat example.yaml)" = edited
+  test "$(stat -c %u:%G:%a example.yaml)" = 0:coder:640
+  test "$(cat new.yaml)" = new
+  test "$(cat secrets.yaml)" = secret
+  test "$(cat private.yaml)" = private
+  echo external > example.yaml
+'
+if remote 'ha-config apply /run/ha-selected/nested/example.yaml'; then exit 1; fi
+docker exec "$supervisor" grep -qx external /fixture/nested/example.yaml
+
+options '{"homeassistant_access_mode":"write-selected","homeassistant_directories":[]}'
+docker restart "$id" >/dev/null
+status unavailable
+blocked
+coder 'test ! -S /run/ha-config.sock && test ! -e /run/ha-selected'
+
+options '{"homeassistant_access_mode":"write-all"}'
+docker restart "$id" >/dev/null
+status write-all
+remote '
+  set -e
+  test ! -x /ha-live
+  echo applied >/ha/config/configuration.yaml
+  ha-config apply /ha/config/configuration.yaml
+'
+docker exec "$supervisor" grep -qx applied /fixture/configuration.yaml
+options '{"homeassistant_access_mode":"disabled","homeassistant_config_access":true,"homeassistant_directories":["nested"]}'
+docker restart "$id" >/dev/null
+status off
+blocked
+remote 'test ! -S /run/ha-config.sock && test ! -e /run/ha-selected && test ! -r /data/home/shortcut'
+
+# No fallback for missing, read-only or nested mounts in write mode.
+options '{"homeassistant_access_mode":"write-all"}'
 boot
 status unavailable
 blocked
-boot -v "$config:/ha/config:rw"
+boot -v "$config:/ha-live/config:ro"
 status unavailable
 blocked
-boot -v "$config:/ha/config:ro" --tmpfs /ha/config/nested
+boot -v "$config:/ha-live/config:rw" --tmpfs /ha-live/config/nested
 status unavailable
 blocked
-docker exec "$supervisor" sh -ec 'test "$(cat /fixture/configuration.yaml)" = example && test ! -e /fixture/new'
+docker exec "$supervisor" sh -ec 'test "$(cat /fixture/configuration.yaml)" = applied && test ! -e /fixture/new'
 echo "Home Assistant configuration access checks passed."
 
 # Stub only the disposable CLI after boot. No account or outbound link required.

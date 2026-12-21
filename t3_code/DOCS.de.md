@@ -55,11 +55,20 @@ Für Sensoren und dauerhafte Meldungen kannst du das [optionale Paket](../exampl
 
 ## Optionaler Zugriff
 
-**Ausgewählte Konfigurationsordner** erstellt beim Start eine schreibgeschützte Kopie unter `/run/ha-selected`. Trage nur Namen direkt unter /config ein, etwa `blueprints`. Die Liste hat Vorrang vor dem vollständigen Zugriff. Versteckte Dateien, Verknüpfungen und typische Dateinamen mit Zugangsdaten werden ausgeschlossen. Prüfe den Inhalt vorher, denn eingebettete Geheimnisse können erhalten bleiben. Zum Entziehen beide Optionen deaktivieren und die App neu starten.
+**Dateizugriff auf Home Assistant** ist bei Neuinstallationen aus. Beim Update übernimmt `automatic` bisherige Leseoptionen. Der vollständige Lesezugriff zeigt jetzt eine gefilterte Kopie vom App-Start. Supervisor bindet den Live-Ordner immer beschreibbar ein. Nur root kann ihn direkt öffnen. Der Schreibdienst startet nur im Schreibmodus. Lass den Schutzmodus aktiviert.
+
+Sichere die HA-Konfiguration vor der Schreibfreigabe. Unter **Einstellungen → Apps → T3 Code → Konfiguration** stehen folgende Optionen zur Verfügung.
+
+- `disabled` sperrt den Zugriff auch bei eingetragenen Ordnern.
+- `read-only` zeigt eine Kopie unter `/ha/config` oder bei einer Auswahl unter `/run/ha-selected`.
+- `write-selected` erfordert **Ausgewählte Konfigurationsordner**. Trage vorhandene Ordner direkt unter /config einzeln ein, etwa `blueprints`. Öffne dann `/run/ha-selected/blueprints` als Projekt.
+- `write-all` erfordert eine leere Liste und erlaubt Änderungen unter `/ha/config`, auch an Zugangsdaten.
+
+Speichere die Einstellungen, starte die App neu und prüfe den Zugriff im Dashboard. Alle Agenten und SSH-Nutzer teilen die Rechte. Auch ausgewählte Dateien können Zugangsdaten enthalten. Die Kopie enthält lesbare YAML-, JSON-, Jinja- und Markdown-Dateien. Versteckte Pfade, Verknüpfungen und die reservierte `AGENTS.md` bleiben ausgeschlossen. Bei einer Auswahl werden auch typische Namen mit Zugangsdaten ausgelassen. Grenzen der Kopie sind 4 MiB pro Datei, insgesamt 64 MiB und 10.000 Einträge.
+
+Die App weist den Agenten über `AGENTS.md` an, Änderungen zu prüfen, selbst `ha-config apply DATEI` auszuführen und die Bestätigung abzuwarten. Möglich sind neue und geänderte Dateien in vorhandenen Ordnern. Die App prüft auf Konflikte und erhält Eigentümer und Berechtigungen. Home Assistant wird weder neu geladen noch neu gestartet. Bei Konflikten den Entwurf separat sichern und nach einem App-Neustart abgleichen. **Ein App-Neustart verwirft nicht übernommene Änderungen.** Zum Entziehen `disabled` wählen und die App neu starten. Frühere Kopien können erhalten bleiben.
 
 **SSH und SFTP** sind zunächst deaktiviert. Hinterlege in der App-Konfiguration ausschließlich öffentliche OpenSSH-Schlüssel, einen pro Eintrag. Starte die App neu. Verwende den Benutzer `coder` und den eingestellten Netzwerkport (Standard 2222). Vergleiche beim ersten Verbindungsaufbau den Fingerabdruck mit dem Dashboard. Remote-Editoren können Projekte unter `/data/home/projects` öffnen. [Anleitung für Windows](DOCS.md#open-a-remote-project-from-windows)
-
-**Home-Assistant-Konfigurationsdateien lesen** ist standardmäßig deaktiviert. Nach Aktivierung und Neustart können T3, Agenten und SSH-/SFTP-Nutzer unter `/ha/config` auch lesbare Zugangsdaten einsehen. Der Zugriff ist schreibgeschützt. Deaktiviere die Option und starte die App erneut, um den Zugriff zu entziehen. Bereits angelegte Kopien bleiben erhalten.
 
 Home-Assistant-Sicherungen lassen die npm- und pip-Paketcaches, den npm-Paketcache von T3, JetBrains-Toolbox-Downloadarchive, die standardmäßig von JetBrains Gateway heruntergeladenen IDE-Backends und IntelliJ-IDEA-Indizes aus. Nach einer Wiederherstellung kann die erste Installation oder IDE-Verbindung Dateien erneut herunterladen oder Indizes neu erstellen. Projekte, Konversationsverlauf, installierte Anbieter samt Anmeldedaten und die lokale Änderungshistorie von IntelliJ IDEA werden gesichert.
 

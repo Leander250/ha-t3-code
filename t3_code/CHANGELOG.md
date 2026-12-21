@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0b1
+
+- Let agents apply reviewed edits to selected Home Assistant folders or across eligible configuration files. The app checks for conflicting edits and verifies saved contents.
+- Show a write warning in the dashboard and block empty or invalid write selections.
+- **Permission and behavior change.** Supervisor now mounts the configuration writable in a root-only location. Existing access stays off or read-only. Full reads now use a filtered startup copy. Restarting discards unapplied edits. Review the [upgrade and access instructions](DOCS.md#home-assistant-file-access) before updating.
+
 ## 1.0.0
 
 - Check for unfinished threads before a dashboard restart. The confirmation warns when a count is unavailable.

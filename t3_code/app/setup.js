@@ -140,13 +140,16 @@ async function render(request) {
   else el('signin').removeAttribute('href');
   countdown();
   el('error').textContent = translate(error) || '';
-  el('ha-config').textContent = haConfig === 'selected'
-    ? translate('Selected files are available as a read-only snapshot in /run/ha-selected. Restart the app to refresh it.')
-    : haConfig === 'read-only'
-    ? translate('Read-only access is on. T3, agents and SSH/SFTP users can read /ha/config, including any readable secrets.')
-    : haConfig === 'unavailable'
-      ? translate('Access is blocked. Check that Home Assistant mounted /ha/config read-only and the coder account can read it.')
-      : translate('Access is off. To allow read-only access, enable “Read Home Assistant configuration files” in the app configuration and restart the app.');
+  const access = {
+    'off': 'Access is off. Choose an access mode in the app configuration and restart the app.',
+    'read-only': 'Read-only snapshot in /ha/config. Files may contain secrets. Restart the app to refresh.',
+    'selected': 'Selected files are available as a read-only snapshot in /run/ha-selected. Restart the app to refresh it.',
+    'write-selected': 'Write access to selected folders is on. Agents and SSH users can apply edits from /run/ha-selected to live Home Assistant files with ha-config apply. Restarting discards unapplied edits.',
+    'write-all': 'Write access across Home Assistant configuration folders is on. Agents and SSH users can change live files, including secrets, with ha-config apply from /ha/config. Restarting discards unapplied edits.',
+    'unavailable': 'Access is blocked. Check the mode, selected folders and app log.',
+  };
+  el('ha-config').textContent = translate(access[haConfig] ?? access.off);
+  el('ha-config').dataset.warning = ['write-selected', 'write-all', 'unavailable'].includes(haConfig);
   el('versions').textContent = 'App ' + versions.app + ' · ' + translate('Active T3') + ' ' + versions.t3 + ' · ' + translate('Bundled') + ' ' + versions.bundled;
   // Allowlist public fields. Never serialize the status payload or sign-in challenge.
   el('diagnostics').textContent = [

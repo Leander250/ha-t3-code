@@ -5,15 +5,18 @@ configuration:
   memory_stop_mib:
     name: T3 an der Speichergrenze stoppen (MiB)
     description: Stoppt T3 nach drei erhöhten Messwerten im Abstand von fünf Sekunden. Kann Aufträge unterbrechen. Mindestens 512, null deaktiviert die Funktion. Neustart erforderlich.
+  homeassistant_access_mode:
+    name: Dateizugriff auf Home Assistant
+    description: Automatic behält bisherige Leserechte bei und ist bei Neuinstallationen aus. Wähle write-selected mit Ordnern oder write-all mit leerer Liste. Agenten und SSH-Nutzer können Änderungen direkt übernehmen. Vorher sichern und anschließend die App neu starten.
   homeassistant_directories:
     name: Ausgewählte Konfigurationsordner
-    description: Ordner direkt unter /config, etwa blueprints. Ersetzt den vollständigen Lesezugriff durch eine gefilterte Kopie unter /run/ha-selected. Dateien können Zugangsdaten enthalten. Zum Aktualisieren neu starten.
+    description: Ein Ordner direkt unter /config pro Eintrag, etwa blueprints. Für write-selected erforderlich. Bei automatic oder read-only begrenzt die Liste die Kopie auf diese Ordner. Dateien können Zugangsdaten enthalten.
   metrics_key:
     name: Optionaler Schlüssel für Messwerte
     description: Leer lassen zum Deaktivieren. Für das optionale Home-Assistant-Paket einen eigenen zufälligen Schlüssel aus 32 bis 128 Buchstaben, Ziffern, Unterstrichen oder Bindestrichen verwenden. Neustart erforderlich.
   homeassistant_config_access:
-    name: Home-Assistant-Konfigurationsdateien lesen
-    description: T3, Agenten und SSH-/SFTP-Nutzer dürfen /ha/config einschließlich lesbarer Zugangsdaten einsehen. Die Dateien sind schreibgeschützt. Starte die App nach einer Änderung neu.
+    name: Bisherige Leseoption
+    description: Gilt nur bei automatic nach einem Update. Erlaubt Lesezugriff bei leerer Ordnerliste.
   ssh_authorized_keys:
     name: Öffentliche SSH-Schlüssel
     description: Trage pro Eintrag einen öffentlichen OpenSSH-Schlüssel ein, um SSH und SFTP für den Benutzer coder zu aktivieren. Eine leere Liste deaktiviert den Server. Gib niemals private Schlüssel ein.

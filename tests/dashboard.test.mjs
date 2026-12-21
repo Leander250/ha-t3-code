@@ -178,3 +178,24 @@ test('German dashboard translates static text and accessible labels without chan
   }
   for (const label of labels) assert.notEqual(label.label, label.getAttribute());
 });
+
+test('file access warnings distinguish selected and all-folder writes and clear on revocation', async () => {
+  for (const language of ['en', 'de']) {
+    const { elements, data, poll } = await fixture(language);
+    const notice = elements['ha-config'];
+    for (const [mode, path] of [['write-selected', '/run/ha-selected'], ['write-all', '/ha/config']]) {
+      data.haConfig = mode;
+      await poll();
+      assert.equal(notice.dataset.warning, true);
+      assert.ok(notice.textContent.includes(path));
+      assert.match(notice.textContent, /ha-config apply/);
+      assert.match(notice.textContent, language === 'de' ? /Schreibzugriff/ : /Write access/);
+    }
+    for (const mode of ['unavailable', 'selected', 'read-only', 'off']) {
+      data.haConfig = mode;
+      await poll();
+      assert.equal(notice.dataset.warning, mode === 'unavailable');
+      assert.doesNotMatch(notice.textContent, /ha-config apply/);
+    }
+  }
+});

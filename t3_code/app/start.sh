@@ -17,16 +17,10 @@ if [ "$(stat -c %u /data/home)" = 0 ] || \
 fi
 chown -h coder:coder /data/home
 
-# A read-only bind mount can still have writable mounts underneath it.
-config_mounted_read_only() {
-    mounts=$(findmnt -rn --mountpoint /ha/config --submounts --output VFS-OPTIONS) || return 1
-    printf '%s\n' "$mounts" | awk -F, '$1 != "ro" { exit 1 }'
-}
-
-# Supervisor always mounts the config. Only change its image-owned parent,
-# never the host directory. Close it again before starting any coder process.
-chmod 0700 /ha
-ha_config=off
+# Never expose the live mount to a coding session. Clear copies on revocation.
+chmod 0700 /ha /ha-live
+if mountpoint -q /ha/config; then exit 1; fi
+rm -rf /run/ha-selected /ha/config /run/ha-config.sock
 cpu=0
 memory=0
 metrics_key=
@@ -38,35 +32,12 @@ if [ -f /data/options.json ]; then
         metrics_key=$(jq -j .metrics_key /data/options.json | sha256sum | cut -d ' ' -f1)
     fi
 fi
-# Clear the previous snapshot on every boot, including revocation.
-rm -rf /run/ha-selected
-if [ -f /data/options.json ] && \
-    jq -e '(.homeassistant_directories // []) != []' /data/options.json >/dev/null 2>&1; then
-    # A nonempty selection always overrides full access, even if it is invalid.
-    ha_config=unavailable
-    if config_mounted_read_only; then
-        install -d -o nobody -g coder -m 0750 /run/ha-selected
-        chmod 0750 /ha
-        if jq -c .homeassistant_directories /data/options.json | \
-            env -i PATH=/usr/bin:/bin setpriv --reuid=nobody --regid=coder --clear-groups \
-            python3 -I /opt/app/snapshot.py; then
-            ha_config=selected
-        else
-            rm -rf /run/ha-selected
-        fi
-        chmod 0700 /ha
-    fi
-elif [ -f /data/options.json ] && \
-    jq -es 'length == 1 and .[0].homeassistant_config_access == true' /data/options.json >/dev/null 2>&1; then
-    ha_config=unavailable
-    if config_mounted_read_only; then
-        chmod 0750 /ha
-        if env -i PATH=/usr/bin:/bin setpriv --reuid=coder --regid=coder --clear-groups \
-            sh -c 'test -r /ha/config && test -x /ha/config'; then
-            ha_config=read-only
-        else
-            chmod 0700 /ha
-        fi
+ha_config=off
+if [ -f /data/options.json ]; then
+    if ! ha_config=$(env -i PATH=/usr/bin:/bin python3 -I /opt/app/snapshot.py); then
+        chmod 0700 /ha /ha-live
+        rm -rf /run/ha-selected /ha/config /run/ha-config.sock
+        ha_config=unavailable
     fi
 fi
 echo "Home Assistant configuration access: $ha_config"
