@@ -55,7 +55,7 @@ Für Sensoren und dauerhafte Meldungen kannst du das [optionale Paket](../exampl
 
 ## Optionaler Zugriff
 
-**Dateizugriff auf Home Assistant** ist bei Neuinstallationen aus. Beim Update übernimmt `automatic` bisherige Leseoptionen. Der vollständige Lesezugriff zeigt jetzt eine gefilterte Kopie vom App-Start. Supervisor bindet den Live-Ordner immer beschreibbar ein. Nur root kann ihn direkt öffnen. Der Schreibdienst startet nur im Schreibmodus. Lass den Schutzmodus aktiviert.
+**Dateizugriff auf Home Assistant** ist bei Neuinstallationen aus. Beim Update übernimmt `automatic` bisherige Leseoptionen. Der vollständige Lesezugriff zeigt eine gefilterte Kopie, die sich bei Bedarf aktualisieren lässt. Supervisor bindet den Live-Ordner immer beschreibbar ein. Nur root kann ihn direkt öffnen. Im Lesemodus erlaubt der Dateidienst nur die Aktualisierung der Kopie. Lass den Schutzmodus aktiviert.
 
 Sichere die HA-Konfiguration vor der Schreibfreigabe. Unter **Einstellungen → Apps → T3 Code → Konfiguration** stehen folgende Optionen zur Verfügung.
 
@@ -68,7 +68,11 @@ Unter **Häufige Konfigurationsordner** stehen `blueprints`, `custom_templates`,
 
 Speichere die Einstellungen, starte die App neu und prüfe den Zugriff im Dashboard. Alle Agenten und SSH-Nutzer teilen die Rechte. Auch ausgewählte Dateien können Zugangsdaten enthalten. Die Kopie enthält lesbare YAML-, JSON-, Jinja- und Markdown-Dateien. Versteckte Pfade, Verknüpfungen und die reservierte `AGENTS.md` bleiben ausgeschlossen. Bei einer Auswahl werden auch typische Namen mit Zugangsdaten ausgelassen. Grenzen der Kopie sind 4 MiB pro Datei, insgesamt 64 MiB und 10.000 Einträge.
 
-Die App weist den Agenten über `AGENTS.md` an, Änderungen zu prüfen, selbst `ha-config apply DATEI` auszuführen und die Bestätigung abzuwarten. Möglich sind neue und geänderte Dateien in vorhandenen Ordnern. Die App prüft auf Konflikte und erhält Eigentümer und Berechtigungen. Home Assistant wird weder neu geladen noch neu gestartet. Bei Konflikten den Entwurf separat sichern und nach einem App-Neustart abgleichen. **Ein App-Neustart verwirft nicht übernommene Änderungen.** Zum Entziehen `disabled` wählen und die App neu starten. Frühere Kopien können erhalten bleiben.
+Öffne `/ha/config`, `/run/ha-selected` oder einen ausgewählten Ordner als Projekt. Die App legt dort jeweils eine `AGENTS.md` an. Codex liest diese Projektanweisungen beim Start einer neuen Sitzung. Eine Skill-Installation ist nicht erforderlich. Andere Anbieter oder Sitzungen in einem anderen Projekt benötigen eventuell einen ausdrücklichen Hinweis.
+
+Vor der Planung führt der Agent selbst `ha-config refresh` aus und liest die aktuellen Dateien nach der Bestätigung **Refreshed**. Das funktioniert auch im Lesemodus. Die Aktualisierung berücksichtigt neue und entfernte Dateien, schreibt nie in Home Assistant und stoppt bei offenen Änderungen. Geänderte Zugriffsrechte erfordern weiterhin einen App-Neustart.
+
+Im Schreibmodus prüft der Agent jede Änderung, führt selbst `ha-config apply DATEI` aus und wartet auf **Applied and verified**. Möglich sind neue und geänderte Dateien in vorhandenen Ordnern. Die App prüft auf Konflikte und erhält Eigentümer und Berechtigungen. Home Assistant wird weder neu geladen noch neu gestartet. Bei Konflikten den Entwurf separat sichern und mit dem aktuellen Stand abgleichen. **Ein App-Neustart verwirft nicht übernommene Änderungen.** Zum Entziehen `disabled` wählen und die App neu starten. Frühere Kopien können erhalten bleiben.
 
 **SSH und SFTP** sind zunächst deaktiviert. Hinterlege in der App-Konfiguration ausschließlich öffentliche OpenSSH-Schlüssel, einen pro Eintrag. Starte die App neu. Verwende den Benutzer `coder` und den eingestellten Netzwerkport (Standard 2222). Vergleiche beim ersten Verbindungsaufbau den Fingerabdruck mit dem Dashboard. Remote-Editoren können Projekte unter `/data/home/projects` öffnen. [Anleitung für Windows](DOCS.md#open-a-remote-project-from-windows)
 

@@ -189,6 +189,7 @@ test('file access warnings distinguish selected and all-folder writes and clear 
       assert.equal(notice.dataset.warning, true);
       assert.ok(notice.textContent.includes(path));
       assert.match(notice.textContent, /ha-config apply/);
+      assert.match(notice.textContent, /ha-config refresh/);
       assert.match(notice.textContent, language === 'de' ? /Schreibzugriff/ : /Write access/);
     }
     for (const mode of ['unavailable', 'selected', 'read-only', 'off']) {
@@ -196,6 +197,7 @@ test('file access warnings distinguish selected and all-folder writes and clear 
       await poll();
       assert.equal(notice.dataset.warning, mode === 'unavailable');
       assert.doesNotMatch(notice.textContent, /ha-config apply/);
+      assert.equal(notice.textContent.includes('ha-config refresh'), ['selected', 'read-only'].includes(mode));
     }
   }
 });

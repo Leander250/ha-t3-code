@@ -1,4 +1,4 @@
-"""Build the working copy before SSH/T3 start. Only the writer sees the live mount."""
+"""Prepare and refresh filtered working copies. Only write modes permit applying edits."""
 from contextlib import contextmanager
 import hashlib
 import json
@@ -21,6 +21,11 @@ EXCLUDED = re.compile(r'secret|password|credential|token|private[_-]?key', re.I)
 EXTENSIONS = {'.yaml', '.yml', '.json', '.jinja', '.jinja2', '.j2', '.md'}
 INSTRUCTIONS = """# Home Assistant working copy
 
+Before planning or editing Home Assistant files, run `ha-config refresh` yourself.
+Wait for "Refreshed" and re-read the relevant files. If refresh fails, stop and
+report it. Never discard unapplied edits or restart the app to force a refresh.
+"""
+WRITE_INSTRUCTIONS = """
 After editing, review the diff and run `ha-config apply FILE` yourself for each
 intended change. Use the file's absolute path. Check for "Applied and verified"
 before reporting success. On conflict, stop and report it. Never overwrite another
@@ -87,28 +92,28 @@ def version(data, info):
     return identity(info), info.st_ctime_ns, hashlib.sha256(data).digest()
 
 
-def snapshot(source, target, folders, writable):
-    directories, versions = {}, {}
+def scan(source_fd, folders, *, contents=True):
+    """Use the same file filters, size limits and directory checks on every scan."""
+    directories, versions, files_by_path = {}, {}, {}
     remaining = 64 * 1024 * 1024
     entries = 10000
-    if writable:
-        (target / 'AGENTS.md').write_text(INSTRUCTIONS)
-    for folder in folders or ['']:
-        base = source / folder
-        if base.is_symlink() or not base.is_dir():
-            raise ValueError()
-        for root, dirs, files, parent in os.fwalk(base, follow_symlinks=False):
+    for folder in folders or ['.']:
+        try:
+            info = os.stat(folder, dir_fd=source_fd, follow_symlinks=False)
+        except FileNotFoundError as error:
+            raise ValueError('Missing configuration folder') from error
+        if not stat.S_ISDIR(info.st_mode):
+            raise ValueError('Expected a directory without links')
+        for root, dirs, files, parent in os.fwalk(folder, dir_fd=source_fd, follow_symlinks=False):
             entries -= len(dirs) + len(files) + 1
+            if not contents and Path(root) == Path(folder) and 'AGENTS.md' in files:
+                entries += 1  # The app adds this file after scanning the source.
             if entries < 0:
                 raise ValueError()
             dirs[:] = [d for d in dirs if not d.startswith('.') and d != '__pycache__'
                        and not (folders and EXCLUDED.search(d))]
-            relative = Path(root).relative_to(source)
+            relative = Path(root)
             directories[relative] = identity(os.fstat(parent))
-            dest = target / relative
-            dest.mkdir(parents=True, exist_ok=True)
-            if writable and folders and Path(root) == base:
-                (dest / 'AGENTS.md').write_text(INSTRUCTIONS)
             for name in files:
                 if not permitted(name, folders):
                     continue
@@ -119,15 +124,28 @@ def snapshot(source, target, folders, writable):
                 remaining -= len(data)
                 if remaining < 0:
                     raise ValueError()
-                (dest / name).write_bytes(data)
+                if contents:
+                    files_by_path[relative / name] = data
                 versions[relative / name] = version(data, info)
         if Path(folder) not in directories:
             raise ValueError()
+    return directories, versions, files_by_path
+
+
+def snapshot(source_fd, target, folders, writable):
+    directories, versions, files = scan(source_fd, folders)
+    for path in directories:
+        (target / path).mkdir(parents=True, exist_ok=True)
+    for path, data in files.items():
+        (target / path).write_bytes(data)
+    instructions = INSTRUCTIONS + (WRITE_INSTRUCTIONS if writable else '')
+    for folder in ['', *folders]:
+        (target / folder / 'AGENTS.md').write_text(instructions)
     return directories, versions
 
 
 @contextmanager
-def open_directory(source, path, expected):
+def open_directory(source, path, expected=None):
     # Pin each component. A symlink or replacement since startup invalidates the grant.
     fd = os.open(source, os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
@@ -135,7 +153,7 @@ def open_directory(source, path, expected):
             child = os.open(component, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
             os.close(fd)
             fd = child
-        if identity(os.fstat(fd)) != expected:
+        if expected is not None and identity(os.fstat(fd)) != expected:
             raise ValueError()
         yield fd
     finally:
@@ -197,25 +215,81 @@ def apply(source, selected, directories, versions, path, data):
         versions[path] = version(saved, info)
 
 
-def serve(server, target, directories, versions):
+class PendingEdits(Exception):
+    pass
+
+
+def refresh(source_fd, target, folders, versions):
+    """Preflight the whole copy before overwriting anything. Keep project paths open."""
+    fresh_dirs, fresh, files = scan(source_fd, folders)
+    with open_directory(target, Path('.')) as root:
+        local_dirs, local, _ = scan(root, folders, contents=False)
+    if local.keys() != versions.keys() or any(local[p][2] != versions[p][2] for p in local):
+        raise PendingEdits()
+
+    # All local operations run as the copy owner. Never follow a project link,
+    # even if it appeared after the preflight. Parents precede children in fwalk.
+    for path in fresh_dirs:
+        if path not in local_dirs:
+            with open_directory(target, path.parent, local_dirs[path.parent]) as parent:
+                os.mkdir(path.name, mode=0o750, dir_fd=parent)
+                local_dirs[path] = identity(os.stat(path.name, dir_fd=parent, follow_symlinks=False))
+    for path, data in files.items():
+        if path not in local or local[path][2] != fresh[path][2]:
+            # Reuse the checked atomic replacement, with the working copy as destination.
+            apply(target, bool(folders), local_dirs, local, path, data)
+    for path in versions.keys() - fresh.keys():
+        with open_directory(target, path.parent, local_dirs[path.parent]) as parent:
+            if version(*read_file(parent, path.name)) != local[path]:
+                raise PendingEdits()
+            os.unlink(path.name, dir_fd=parent)
+    return fresh_dirs, fresh
+
+
+@contextmanager
+def as_owner(credentials):
+    uid, gid = credentials
+    previous_uid, previous_gid = os.geteuid(), os.getegid()
+    os.setegid(gid)
+    os.seteuid(uid)
+    try:
+        yield
+    finally:
+        os.seteuid(previous_uid)
+        os.setegid(previous_gid)
+
+
+def serve(server, source_fd, target, folders, writable, credentials, directories, versions):
     # The unprivileged client sends bytes, never a local path for root to read.
     while True:
         client, _ = server.accept()
         with client:
             client.settimeout(5)
+            action = None
             try:
                 with client.makefile('rb') as stream:
                     request = json.loads(stream.readline(8192))
-                    path = Path(request['path']).relative_to(target)
+                    action = request['action']
                     data = stream.read(MAX_FILE + 1)
+                if action == 'refresh' and not data:
+                    with as_owner(credentials):
+                        directories, versions = refresh(source_fd, target, folders, versions)
+                    reply = b'Refreshed'
+                elif action == 'apply' and writable:
                     if len(data) != request['size']:
                         raise ValueError()
-                apply(LIVE, target == SELECTED, directories, versions, path, data)
-                reply = b'Applied and verified'
+                    path = Path(request['path']).relative_to(target)
+                    apply(LIVE, bool(folders), directories, versions, path, data)
+                    reply = b'Applied and verified'
+                else:
+                    reply = b'Command denied. Check the configured access mode.'
+            except PendingEdits:
+                reply = b'Refresh stopped. Preserve unapplied changes before refreshing.'
             except (Conflict, FileExistsError, FileNotFoundError):
-                reply = b'Conflict: live file changed or already exists. Review before retrying.'
+                reply = b'Conflict: a file changed or already exists. Review before retrying.'
             except (OSError, ValueError, TypeError, KeyError, RecursionError):
-                reply = b'Apply failed. Check path, file type, permissions and size.'
+                reply = b'Refresh failed. Check folders and size.' if action == 'refresh' else (
+                    b'Apply failed. Check path, file type, permissions and size.')
             try:
                 client.sendall(reply)
             except OSError:
@@ -237,32 +311,30 @@ def start():
     target.mkdir()
     os.chown(target, owner.pw_uid, coder.pw_gid)
     os.chmod(target, 0o750)
-    # Copy with ordinary file permissions before any agent or SSH process exists.
-    os.chmod(LIVE.parent, 0o750)
+    # Open only the live directory here. All scans use the unprivileged owner
+    # through this descriptor. The parent stays root-only, including during refresh.
+    source_fd = os.open(LIVE, os.O_DIRECTORY | os.O_NOFOLLOW)
     os.chmod(FULL.parent, 0o750)
     os.setgroups([])
-    os.setegid(coder.pw_gid)
-    os.seteuid(owner.pw_uid)
+    credentials = owner.pw_uid, coder.pw_gid
     os.umask(0o027)
-    try:
-        directories, versions = snapshot(LIVE, target, folders, writable)
-    finally:
-        os.seteuid(0)
-        os.setegid(0)
-        os.chmod(LIVE.parent, 0o700)
+    with as_owner(credentials):
+        directories, versions = snapshot(source_fd, target, folders, writable)
     if folders:
         os.chmod(FULL.parent, 0o700)
         os.chown(target, 0, coder.pw_gid)
-    if writable:
-        server = socket.socket(socket.AF_UNIX)
+    with socket.socket(socket.AF_UNIX) as server:
         server.bind(SOCKET)
         os.chown(SOCKET, 0, coder.pw_gid)
         os.chmod(SOCKET, 0o660)
         server.listen(4)
         if os.fork() == 0:
             os.dup2(2, 1)
-            serve(server, target, directories, versions)
-        server.close()
+            if not writable:
+                os.setgid(coder.pw_gid)
+                os.setuid(owner.pw_uid)
+            serve(server, source_fd, target, folders, writable, credentials, directories, versions)
+    os.close(source_fd)
     return state
 
 

@@ -103,7 +103,7 @@ The host key persists under `/data/ssh`. To revoke a key, remove it in HA and re
 
 ## Home Assistant file access
 
-**Upgrade from 1.0.0 or earlier.** The default `automatic` mode preserves the previous off or read-only setting. The old `homeassistant_config_access` switch only affects this mode. Full read access now shows a filtered copy refreshed at app startup. Live updates, Git metadata and unsupported files are no longer visible. Supervisor mounts the live directory writable behind a root-only directory even when access is off. Only write modes start the local service that can apply changes. Keep Protection mode enabled.
+**Upgrade from 1.0.0 or earlier.** The default `automatic` mode preserves the previous off or read-only setting. The old `homeassistant_config_access` switch only affects this mode. Full read access shows a filtered copy refreshed at startup and on request. Git metadata and unsupported files stay excluded. Supervisor mounts the live directory writable behind a root-only directory even when access is off. The local file service accepts refresh requests in read-only mode and allows changes to HA only in write modes. Keep Protection mode enabled.
 
 1. Back up your HA configuration before enabling writes. In **Settings → Apps → T3 Code → Configuration**, choose **Home Assistant file access**.
 2. Under **Common configuration folders**, select existing folders such as `blueprints`, `custom_templates`, `packages`, `themes`, `dashboards`, `custom_components`, `esphome` or `www`. These are suggestions. Some installations only have a few of them. A missing folder blocks the entire selection. The file filters below still apply, so Python and JavaScript files stay excluded.
@@ -120,11 +120,14 @@ The host key persists under `/data/ssh`. To revoke a key, remove it in HA and re
 
 **Every agent and SSH user shares these permissions.** SFTP edits affect the working copy. A write grant can change HA behavior, including what automations execute. The all-folder modes can expose secrets. Selected folders exclude common secret filenames, but inline credentials and personal information may still be present. Only allow trusted projects and users.
 
-### Applying an edit
+### How agents refresh and apply files
 
-Ask the agent to edit a file in the working copy and apply the change. The app supplies an `AGENTS.md` in the writable project with instructions for the agent to review each change, run `ha-config apply FILE` and check for **Applied and verified**. Agents that ignore project instructions may need an explicit request to apply. A successful command verifies the saved bytes. It does not validate HA syntax, reload configuration or restart HA.
+Open `/ha/config`, `/run/ha-selected` or one of its selected folders as the project. The app creates an `AGENTS.md` instruction file in the project root and each selected top-level folder. Codex reads project instructions when starting a session. Start a new thread in one of those directories after upgrading. A thread in an unrelated repository or a provider that ignores `AGENTS.md` may need an explicit request. No skill installation is required.
 
-The writer checks for external edits before replacing a file and preserves its owner, group and permissions. Avoid simultaneous edits. On conflict, keep the proposed change in a separate project, restart the app to refresh the copy and ask the agent to reconcile it with the current version. **Restarting the app discards unapplied edits.** Choose `disabled` and restart to revoke access. Copies in projects or conversations may remain.
+1. Before planning a change, the agent runs `ha-config refresh` and checks for **Refreshed**. This updates the shared working copy from the folders approved at startup, including new and removed files. It also updates the versions used for conflict checks. The command works in read-only mode and never writes to Home Assistant.
+2. The agent reads the refreshed files. In write mode, it reviews each intended edit, runs `ha-config apply FILE` and checks for **Applied and verified**. The writer checks for external edits before replacing a file, preserves its owner, group and permissions, and verifies the saved bytes. It does not validate HA syntax, reload configuration or restart HA.
+
+Refresh stops if it finds pending changes to eligible files, including additions or deletions. Avoid concurrent edits. On a conflict, have the agent preserve the draft outside the working copy before reconciling changes. **Restarting the app discards unapplied edits.** A change to folder permissions or access mode requires an app restart. Choose `disabled` and restart to revoke access. Copies in projects or conversations may remain.
 
 The working copy includes readable YAML, JSON, Jinja and Markdown files. Hidden paths, links, special files and the reserved `AGENTS.md` are excluded. The writer supports creating and replacing individual files in existing directories. It refuses to delete files, create directories or replace files with special permission bits or extended attributes. Invalid selections, nested mounts or copies exceeding 4 MiB per file, 64 MiB total or 10,000 entries can block access. Check the app log and narrow the selection if needed.
 

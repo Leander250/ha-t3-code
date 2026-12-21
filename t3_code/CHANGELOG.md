@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0b3
+
+- Let agents refresh approved files with `ha-config refresh` before editing, without restarting the app. Refresh checks for pending changes and works in read-only mode too.
+- Add [project instructions](DOCS.md#how-agents-refresh-and-apply-files) for agents in the working copy and each selected folder. In write mode the agent also applies and verifies each intended edit.
+
 ## 1.1.0b2
 
 - Select common Home Assistant folders from a menu. Existing custom selections remain active alongside the new choices. [Review folder access](DOCS.md#home-assistant-file-access) before enabling writes.

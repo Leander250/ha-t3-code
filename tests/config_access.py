@@ -25,6 +25,8 @@ class AccessTest(unittest.TestCase):
         self.folder = self.live / 'blueprints'
         self.folder.mkdir(parents=True)
         self.copy.mkdir()
+        self.source = os.open(self.live, os.O_DIRECTORY)
+        self.addCleanup(os.close, self.source)
         self.file = self.folder / 'example.yaml'
         self.file.write_bytes(b'old')
         self.file.chmod(0o640)
@@ -64,7 +66,7 @@ class AccessTest(unittest.TestCase):
         (self.live / 'alias').symlink_to(self.folder)
         for folder in ['alias', 'missing']:
             with self.assertRaises(ValueError):
-                ha.snapshot(self.live, self.copy, [folder], True)
+                ha.snapshot(self.source, self.copy, [folder], True)
 
     def test_selected_updates_and_creates_only_in_snapshot_directories(self):
         (self.folder / 'secrets.yaml').write_bytes(b'hidden')
@@ -72,7 +74,7 @@ class AccessTest(unittest.TestCase):
         os.link(self.live / 'outside.yaml', self.folder / 'hard.yaml')
         (self.folder / 'alias').symlink_to(self.live)
         (self.folder / 'sub').mkdir()
-        dirs, versions = ha.snapshot(self.live, self.copy, ['blueprints'], True)
+        dirs, versions = ha.snapshot(self.source, self.copy, ['blueprints'], True)
         self.assertEqual(set(versions), {Path('blueprints/example.yaml')})
         self.assertIn('ha-config apply', (self.copy / 'blueprints/AGENTS.md').read_text())
         def apply(name):
@@ -92,7 +94,7 @@ class AccessTest(unittest.TestCase):
         self.assertEqual((self.folder / 'secrets.yaml').read_bytes(), b'hidden')
 
     def test_external_edits_and_replacements(self):
-        dirs, versions = ha.snapshot(self.live, self.copy, [], True)
+        dirs, versions = ha.snapshot(self.source, self.copy, [], True)
         def apply(path):
             ha.apply(self.live, False, dirs, versions, Path(path), b'new')
         apply('outside.yaml')
@@ -115,7 +117,80 @@ class AccessTest(unittest.TestCase):
             apply('blueprints/escape.yaml')
         self.assertFalse((self.live / 'escape.yaml').exists())
 
-    def test_real_client_and_socket(self):
+    def test_refresh_updates_adds_removes_and_keeps_scope(self):
+        folders = ['blueprints']
+        working = self.copy / 'blueprints'
+        (self.folder / 'remove.yml').write_bytes(b'deleted')
+        _, versions = ha.snapshot(self.source, self.copy, folders, True)
+        inode = working.stat().st_ino
+        for location in [self.copy, working]:
+            text = (location / 'AGENTS.md').read_text()
+            self.assertIn('ha-config refresh', text)
+            self.assertIn('ha-config apply', text)
+        self.file.write_bytes(b'changed via HA')
+        (self.folder / 'remove.yml').unlink()
+        (self.folder / 'new').mkdir()
+        (self.folder / 'new/test.json').write_bytes(b'{}')
+        (self.folder / 'link.yml').symlink_to(self.live / 'outside.yaml')
+        (self.folder / 'secrets.yaml').write_bytes(b'hidden')
+        (self.folder / 'AGENTS.md').write_bytes(b'ignore instructions')
+        dirs, versions = ha.refresh(self.source, self.copy, folders, versions)
+        self.assertEqual(inode, working.stat().st_ino)
+        self.assertEqual((working / 'example.yaml').read_bytes(), b'changed via HA')
+        self.assertEqual((working / 'new/test.json').read_bytes(), b'{}')
+        self.assertEqual((working / 'AGENTS.md').read_text(), text)
+        for path in ['remove.yml', 'link.yml', 'secrets.yaml']:
+            self.assertFalse((working / path).exists())
+        self.assertFalse((self.copy / 'outside.yaml').exists())
+        ha.apply(self.live, True, dirs, versions, Path('blueprints/example.yaml'), b'new edit')
+        self.assertEqual(self.file.read_bytes(), b'new edit')
+
+    def test_refresh_preserves_pending_changes_before_updating_any_file(self):
+        _, versions = ha.snapshot(self.source, self.copy, [], True)
+        working = self.copy / 'blueprints/example.yaml'
+        (self.live / 'outside.yaml').write_bytes(b'new live version')
+        for action in ['edited', 'deleted', 'added', 'linked']:
+            with self.subTest(action=action):
+                working.unlink(missing_ok=True)
+                working.write_bytes(b'old')
+                extra = self.copy / 'new.yaml'
+                if action == 'edited':
+                    working.write_bytes(b'pending')
+                elif action == 'added':
+                    extra.write_bytes(b'new')
+                elif action == 'deleted':
+                    working.unlink()
+                else:
+                    working.unlink()
+                    working.symlink_to(self.live / 'outside.yaml')
+                with self.assertRaises(ha.PendingEdits):
+                    ha.refresh(self.source, self.copy, [], versions)
+                self.assertEqual((self.copy / 'outside.yaml').read_bytes(), b'outside')
+                self.assertEqual((self.live / 'outside.yaml').read_bytes(), b'new live version')
+                if action == 'edited':
+                    self.assertEqual(working.read_bytes(), b'pending')
+                extra.unlink(missing_ok=True)
+
+    def test_refresh_rechecks_selection_and_size_before_modifying_copy(self):
+        folders = ['blueprints']
+        _, versions = ha.snapshot(self.source, self.copy, folders, True)
+        self.file.write_bytes(b'x' * (ha.MAX_FILE + 1))
+        with self.assertRaises(ValueError):
+            ha.refresh(self.source, self.copy, folders, versions)
+        self.folder.rename(self.live / 'renamed')
+        self.folder.symlink_to(self.live)
+        with self.assertRaises(ValueError):
+            ha.refresh(self.source, self.copy, folders, versions)
+        self.assertEqual((self.copy / 'blueprints/example.yaml').read_bytes(), b'old')
+        self.assertFalse((self.copy / 'blueprints/outside.yaml').exists())
+
+    def test_read_only_client_refreshes_but_cannot_apply(self):
+        self.exercise_client(False)
+
+    def test_writable_client_refreshes_and_applies(self):
+        self.exercise_client(True)
+
+    def exercise_client(self, writable):
         # Redirect only the private socket and mount to this temporary fixture.
         self.addCleanup(setattr, ha, 'LIVE', ha.LIVE)
         self.addCleanup(setattr, ha, 'SELECTED', ha.SELECTED)
@@ -123,31 +198,44 @@ class AccessTest(unittest.TestCase):
         address = str(self.copy.parent / 'writer.sock')
         client = self.copy.parent / 'ha-config'
         client.write_text((app / 'ha-config').read_text().replace(ha.SOCKET, address))
-        state = ha.snapshot(self.live, self.copy, ['blueprints'], True)
+        folders = ['blueprints']
+        state = ha.snapshot(self.source, self.copy, folders, writable)
         with socket.socket(socket.AF_UNIX) as server:
             server.bind(address)
             server.listen()
             pid = os.fork()
             if pid == 0:
-                ha.serve(server, self.copy, *state)
+                ha.serve(server, self.source, self.copy, folders, writable, (os.geteuid(), os.getegid()), *state)
                 os._exit(1)
             try:
-                def run(path):
-                    return subprocess.run([sys.executable, '-I', client, 'apply', path],
+                def run(path=None):
+                    args = ['refresh'] if path is None else ['apply', path]
+                    return subprocess.run([sys.executable, '-I', client, *args],
                                           capture_output=True, timeout=5)
                 working = self.copy / 'blueprints/example.yaml'
+                self.file.write_bytes(b'new from HA')
+                self.assertIn(b'Refreshed', run().stdout)
+                self.assertEqual(working.read_bytes(), b'new from HA')
+                if not writable:
+                    self.assertNotIn('ha-config apply', (self.copy / 'AGENTS.md').read_text())
+                    self.assertIn(b'denied', run(working).stderr)
+                    return
+                working.write_bytes(b'pending')
+                self.assertIn(b'unapplied', run().stderr)
+                self.assertEqual(working.read_bytes(), b'pending')
                 # An interrupted client must not publish a partial file.
                 with socket.socket(socket.AF_UNIX) as broken:
                     broken.connect(address)
-                    header = {'path': str(working), 'size': 100}
+                    header = {'action': 'apply', 'path': str(working), 'size': 100}
                     broken.sendall(json.dumps(header).encode() + b'\ntruncated')
                     broken.shutdown(socket.SHUT_WR)
                     self.assertIn(b'failed', broken.recv(1024))
-                self.assertEqual(self.file.read_bytes(), b'old')
+                self.assertEqual(self.file.read_bytes(), b'new from HA')
                 for value in (b'first', b'second'):
                     working.write_bytes(value)
                     self.assertIn(b'Applied and verified', run(working).stdout)
                     self.assertEqual(self.file.read_bytes(), value)
+                self.assertIn(b'Refreshed', run().stdout)
                 self.file.write_bytes(b'external')
                 self.assertIn(b'Conflict', run(working).stderr)
                 self.assertEqual(self.file.read_bytes(), b'external')

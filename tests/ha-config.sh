@@ -150,7 +150,9 @@ remote '
   t3 project add /ha/config
 '
 remote 'test "$(cat /data/home/shortcut)" = example && test ! -w /ha/config/configuration.yaml'
-coder 'test ! -x /ha-live && test ! -S /run/ha-config.sock'
+coder 'test ! -x /ha-live && test -S /run/ha-config.sock'
+docker exec "$supervisor" sh -ec 'echo refreshed >/fixture/configuration.yaml'
+remote 'ha-config refresh && test "$(cat /ha/config/configuration.yaml)" = refreshed && test ! -w /ha/config/configuration.yaml'
 if remote 'ha-config apply /ha/config/configuration.yaml'; then exit 1; fi
 
 for value in false '"true"'; do
@@ -179,7 +181,7 @@ docker restart "$id" >/dev/null
 status selected
 blocked
 remote '
-  cd /run/ha-selected/nested &&
+  cd /run/ha-selected/nested && ha-config refresh &&
   test "$(cat example.yaml)" = allowed && test ! -w example.yaml &&
   test ! -w . && test ! -e secrets.yaml && test ! -e private.yaml &&
   test ! -L link.yaml && test ! -e .storage && test ! -r /data/home/shortcut
@@ -209,9 +211,13 @@ blocked
 remote '
   set -e
   cd /run/ha-selected/nested
+  grep -q "ha-config refresh" AGENTS.md
+  ha-config refresh
   grep -q "ha-config apply" AGENTS.md
   test ! -r /ha-live/config/configuration.yaml
   echo edited >example.yaml
+  if ha-config refresh; then exit 1; fi
+  test "$(cat example.yaml)" = edited
   ha-config apply example.yaml
   echo new >new.yaml
   ha-config apply new.yaml
@@ -230,6 +236,15 @@ docker exec "$supervisor" sh -ec '
 '
 if remote 'ha-config apply /run/ha-selected/nested/example.yaml'; then exit 1; fi
 docker exec "$supervisor" grep -qx external /fixture/nested/example.yaml
+remote '
+  set -e
+  cd /run/ha-selected/nested
+  ha-config refresh
+  test "$(cat example.yaml)" = external
+  echo resolved >example.yaml
+  ha-config apply example.yaml
+'
+docker exec "$supervisor" grep -qx resolved /fixture/nested/example.yaml
 
 options '{"homeassistant_access_mode":"write-selected","homeassistant_directories":[]}'
 docker restart "$id" >/dev/null
