@@ -1,5 +1,5 @@
 name: T3 Code
-version: "1.1.0b1"
+version: "1.1.0b2"
 slug: t3_code
 description: Run a private T3 Code environment and choose your AI providers in T3
 url: https://github.com/Leander250/ha-t3-code
@@ -34,6 +34,7 @@ options:
   cpu_cores: 0
   memory_stop_mib: 0
   homeassistant_access_mode: automatic
+  homeassistant_common_folders: []
   homeassistant_directories: []
   metrics_key: ""
   ssh_authorized_keys: []
@@ -41,6 +42,8 @@ schema:
   cpu_cores: int(0,256)
   memory_stop_mib: int(0,1048576)
   homeassistant_access_mode: list(automatic|disabled|read-only|write-selected|write-all)
+  homeassistant_common_folders:
+    - list(blueprints|custom_templates|packages|themes|dashboards|custom_components|esphome|www)
   homeassistant_directories:
     - str
   metrics_key: password?

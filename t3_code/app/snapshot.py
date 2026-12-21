@@ -30,18 +30,19 @@ disappear when this app restarts.
 
 
 def access(options):
-    folders = options.get('homeassistant_directories', [])
+    common = options.get('homeassistant_common_folders', [])
+    custom = options.get('homeassistant_directories', [])
     mode = options.get('homeassistant_access_mode', 'automatic')
     if mode == 'disabled':
         return 'off', []
-    if not isinstance(folders, list):
+    if not isinstance(common, list) or not isinstance(custom, list):
         raise ValueError()
-    for name in folders:
+    for name in common + custom:
         if (not isinstance(name, str) or not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*', name)
                 or EXCLUDED.search(name)):
             raise ValueError()
-    if len(set(folders)) != len(folders):
-        raise ValueError()
+    # Keep custom entries from upgrades, even when also picked in the menu.
+    folders = list(dict.fromkeys(common + custom))
     if mode == 'automatic':
         if not folders and options.get('homeassistant_config_access') is not True:
             return 'off', []

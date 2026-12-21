@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0b2
+
+- Select common Home Assistant folders from a menu. Existing custom selections remain active alongside the new choices. [Review folder access](DOCS.md#home-assistant-file-access) before enabling writes.
+
 ## 1.1.0b1
 
 - Let agents apply reviewed edits to selected Home Assistant folders or across eligible configuration files. The app checks for conflicting edits and verifies saved contents.

@@ -8,9 +8,12 @@ configuration:
   homeassistant_access_mode:
     name: Home Assistant file access
     description: Automatic keeps previous read settings and starts off on new installs. Choose write-selected with folders or write-all with an empty list. Agents and SSH users can apply changes to live files. Back up first. Restart to apply.
+  homeassistant_common_folders:
+    name: Common configuration folders
+    description: Select existing folders only. A missing folder blocks access. Both folder lists apply together. Leave both empty for write-all. Restart the app after changes.
   homeassistant_directories:
-    name: Selected configuration folders
-    description: Enter one top-level folder per entry, such as blueprints. Required for write-selected. In automatic or read-only mode a list limits the snapshot to these folders. Files may contain secrets.
+    name: Custom configuration folders
+    description: Enter other top-level folder names here. Previous selections still count. Files may contain secrets even in selected folders.
   metrics_key:
     name: Optional metrics key
     description: Leave blank to disable. Use a unique random key of 32 to 128 letters, digits, underscores or hyphens for the optional Home Assistant package. Restart to apply.

@@ -106,8 +106,9 @@ The host key persists under `/data/ssh`. To revoke a key, remove it in HA and re
 **Upgrade from 1.0.0 or earlier.** The default `automatic` mode preserves the previous off or read-only setting. The old `homeassistant_config_access` switch only affects this mode. Full read access now shows a filtered copy refreshed at app startup. Live updates, Git metadata and unsupported files are no longer visible. Supervisor mounts the live directory writable behind a root-only directory even when access is off. Only write modes start the local service that can apply changes. Keep Protection mode enabled.
 
 1. Back up your HA configuration before enabling writes. In **Settings → Apps → T3 Code → Configuration**, choose **Home Assistant file access**.
-2. For selected folders, enter one existing top-level folder per entry under **Selected configuration folders**, for example `blueprints`. Use letters, digits, underscores, dots or hyphens. Start each name with a letter, digit or underscore.
-3. Save and restart the **app** when no jobs are running. Check **Open Web UI → Home Assistant files**. Open the corresponding path as a project in T3.
+2. Under **Common configuration folders**, select existing folders such as `blueprints`, `custom_templates`, `packages`, `themes`, `dashboards`, `custom_components`, `esphome` or `www`. These are suggestions. Some installations only have a few of them. A missing folder blocks the entire selection. The file filters below still apply, so Python and JavaScript files stay excluded.
+3. Enter any other top-level names under **Custom configuration folders**. Use letters, digits, underscores, dots or hyphens. Start each name with a letter, digit or underscore. Previous entries remain here. The app combines both lists and counts duplicates once. To remove a folder, remove it from both lists.
+4. Save and restart the **app** when no jobs are running. Check **Open Web UI → Home Assistant files**. Open the corresponding path as a project in T3.
 
 | Mode | Folder list | Working copy |
 | --- | --- | --- |

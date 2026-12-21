@@ -40,6 +40,20 @@ class AccessTest(unittest.TestCase):
         legacy.update(homeassistant_access_mode='disabled')
         self.assertEqual(ha.access(legacy), ('off', []))
 
+    def test_folder_picker_combines_with_existing_names_without_widening_access(self):
+        options = {'homeassistant_common_folders': ['blueprints', 'themes']}
+        self.assertEqual(ha.access(options), ('selected', ['blueprints', 'themes']))
+        options.update(homeassistant_access_mode='write-selected',
+                       homeassistant_directories=['themes', 'my_packages'])
+        self.assertEqual(ha.access(options), ('write-selected', ['blueprints', 'themes', 'my_packages']))
+        options.update(homeassistant_access_mode='write-all', homeassistant_directories=[])
+        with self.assertRaises(ValueError):
+            ha.access(options)
+        options.update(homeassistant_access_mode='read-only')
+        for bad in [None, 'themes', ['../themes'], ['.storage']]:
+            with self.assertRaises(ValueError):
+                ha.access({**options, 'homeassistant_common_folders': bad})
+
     def test_invalid_selection_never_grants_full_access(self):
         for mode, value in [('write-selected', []), ('write-all', ['blueprints']),
                             ('write-all', None), ('invalid', []), ('write-selected', 'blueprints'),

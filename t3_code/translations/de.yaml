@@ -8,9 +8,12 @@ configuration:
   homeassistant_access_mode:
     name: Dateizugriff auf Home Assistant
     description: Automatic behält bisherige Leserechte bei und ist bei Neuinstallationen aus. Wähle write-selected mit Ordnern oder write-all mit leerer Liste. Agenten und SSH-Nutzer können Änderungen direkt übernehmen. Vorher sichern und anschließend die App neu starten.
+  homeassistant_common_folders:
+    name: Häufige Konfigurationsordner
+    description: Wähle nur vorhandene Ordner. Ein fehlender Ordner sperrt den Zugriff. Beide Listen gelten zusammen. Für write-all beide leer lassen. Starte die App nach Änderungen neu.
   homeassistant_directories:
-    name: Ausgewählte Konfigurationsordner
-    description: Ein Ordner direkt unter /config pro Eintrag, etwa blueprints. Für write-selected erforderlich. Bei automatic oder read-only begrenzt die Liste die Kopie auf diese Ordner. Dateien können Zugangsdaten enthalten.
+    name: Weitere Konfigurationsordner
+    description: Trage weitere Ordnernamen direkt unter /config ein. Bisherige Einträge gelten weiterhin. Auch ausgewählte Dateien können Zugangsdaten enthalten.
   metrics_key:
     name: Optionaler Schlüssel für Messwerte
     description: Leer lassen zum Deaktivieren. Für das optionale Home-Assistant-Paket einen eigenen zufälligen Schlüssel aus 32 bis 128 Buchstaben, Ziffern, Unterstrichen oder Bindestrichen verwenden. Neustart erforderlich.

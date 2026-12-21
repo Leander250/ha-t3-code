@@ -61,8 +61,10 @@ Sichere die HA-Konfiguration vor der Schreibfreigabe. Unter **Einstellungen → 
 
 - `disabled` sperrt den Zugriff auch bei eingetragenen Ordnern.
 - `read-only` zeigt eine Kopie unter `/ha/config` oder bei einer Auswahl unter `/run/ha-selected`.
-- `write-selected` erfordert **Ausgewählte Konfigurationsordner**. Trage vorhandene Ordner direkt unter /config einzeln ein, etwa `blueprints`. Öffne dann `/run/ha-selected/blueprints` als Projekt.
+- `write-selected` erfordert mindestens einen vorhandenen Ordner direkt unter /config. Öffne dann `/run/ha-selected/blueprints` als Projekt.
 - `write-all` erfordert eine leere Liste und erlaubt Änderungen unter `/ha/config`, auch an Zugangsdaten.
+
+Unter **Häufige Konfigurationsordner** stehen `blueprints`, `custom_templates`, `packages`, `themes`, `dashboards`, `custom_components`, `esphome` und `www` zur Auswahl. Wähle nur vorhandene Ordner. Ein fehlender Ordner sperrt den gesamten Zugriff. Bisherige Einträge bleiben unter **Weitere Konfigurationsordner** erhalten. Die App kombiniert beide Listen und zählt doppelte Einträge einmal. Entferne einen Ordner aus beiden Listen, um ihn abzuwählen.
 
 Speichere die Einstellungen, starte die App neu und prüfe den Zugriff im Dashboard. Alle Agenten und SSH-Nutzer teilen die Rechte. Auch ausgewählte Dateien können Zugangsdaten enthalten. Die Kopie enthält lesbare YAML-, JSON-, Jinja- und Markdown-Dateien. Versteckte Pfade, Verknüpfungen und die reservierte `AGENTS.md` bleiben ausgeschlossen. Bei einer Auswahl werden auch typische Namen mit Zugangsdaten ausgelassen. Grenzen der Kopie sind 4 MiB pro Datei, insgesamt 64 MiB und 10.000 Einträge.
 
