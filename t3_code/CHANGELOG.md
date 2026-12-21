@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0b5
+
+- Preserve Samba's `user.DOSATTRIB` when applying edits to files saved through a Windows share. Other extended attributes and special permission bits still prevent replacement.
+
 ## 1.1.0b4
 
 - Select top-level YAML files individually or combine them with folders for read-only access or agent edits.

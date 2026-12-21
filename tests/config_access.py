@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 app = Path(__file__).resolve().parents[1] / 't3_code/app'
 spec = importlib.util.spec_from_file_location('snapshot', app / 'snapshot.py')
@@ -165,6 +166,47 @@ class AccessTest(unittest.TestCase):
                 apply(name)
         self.assertEqual((self.live / 'outside.yaml').read_bytes(), b'outside')
         self.assertEqual((self.folder / 'secrets.yaml').read_bytes(), b'hidden')
+
+    def test_apply_preserves_only_live_samba_metadata(self):
+        path = Path('blueprints/example.yaml')
+        value = b'\x00\xff\x01\x00archive'
+        os.setxattr(self.file, 'user.DOSATTRIB', value)
+        dirs, versions = ha.snapshot(self.source, self.copy, ha.Selection(), True)
+        os.setxattr(self.copy / path, 'user.DOSATTRIB', b'untrusted')
+        before = self.file.stat()
+        for data in (b'updated', b'old'):
+            ha.apply(self.live, ha.Selection(), dirs, versions, path, data)
+            self.assertEqual(self.file.read_bytes(), data)
+            self.assertEqual(os.getxattr(self.file, 'user.DOSATTRIB'), value)
+            after = self.file.stat()
+            self.assertEqual((after.st_uid, after.st_gid, after.st_mode),
+                             (before.st_uid, before.st_gid, before.st_mode))
+
+    def test_apply_refuses_other_metadata_and_special_bits(self):
+        os.setxattr(self.file, 'user.DOSATTRIB', b'dos')
+        os.setxattr(self.file, 'user.other', b'other')
+        for case in ('mixed', 'special'):
+            if case == 'special':
+                os.removexattr(self.file, 'user.other')
+                self.file.chmod(0o1640)
+            dirs, versions, _ = ha.scan(self.source, ha.Selection())
+            with self.subTest(case=case), self.assertRaises(ValueError):
+                ha.apply(self.live, ha.Selection(), dirs, versions, Path('blueprints/example.yaml'), b'new')
+            self.assertEqual(self.file.read_bytes(), b'old')
+
+    def test_samba_copy_failure_or_external_edit_keeps_original(self):
+        path = Path('blueprints/example.yaml')
+        os.setxattr(self.file, 'user.DOSATTRIB', b'old attribute')
+        dirs, versions = ha.snapshot(self.source, self.copy, ha.Selection(), True)
+        with patch.object(os, 'setxattr', side_effect=OSError()), self.assertRaises(OSError):
+            ha.apply(self.live, ha.Selection(), dirs, versions, path, b'new')
+        self.assertEqual(os.getxattr(self.file, 'user.DOSATTRIB'), b'old attribute')
+        self.assertEqual(list(self.folder.iterdir()), [self.file])
+        os.setxattr(self.file, 'user.DOSATTRIB', b'external edit')
+        with self.assertRaises(ha.Conflict):
+            ha.apply(self.live, ha.Selection(), dirs, versions, path, b'new')
+        self.assertEqual(os.getxattr(self.file, 'user.DOSATTRIB'), b'external edit')
+        self.assertEqual(self.file.read_bytes(), b'old')
 
     def test_external_edits_and_replacements(self):
         dirs, versions = ha.snapshot(self.source, self.copy, ha.Selection(), True)

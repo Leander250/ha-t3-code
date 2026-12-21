@@ -17,6 +17,7 @@ LIVE = Path('/ha-live/config')
 FULL = Path('/ha/config')
 SELECTED = Path('/run/ha-selected')
 SOCKET = '/run/ha-config.sock'
+DOS_ATTRIBUTE = 'user.DOSATTRIB'
 MAX_FILE = 4 * 1024 * 1024
 EXCLUDED = re.compile(r'secret|password|credential|token|private[_-]?key', re.I)
 EXTENSIONS = {'.yaml', '.yml', '.json', '.jinja', '.jinja2', '.j2', '.md'}
@@ -207,6 +208,7 @@ def apply(source, selected, directories, versions, path, data):
     name = path.name
     with open_directory(source, path.parent, directories[path.parent]) as parent:
         expected = versions.get(path)
+        dos_attribute = None
         if expected is not None:
             current, info = read_file(parent, name)
             if version(current, info) != expected:
@@ -216,8 +218,13 @@ def apply(source, selected, directories, versions, path, data):
             # Replacing a file with ACLs or special bits could change its permissions.
             fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
             try:
-                if os.listxattr(fd) or info.st_mode & 0o7000:
+                if not os.path.samestat(info, os.fstat(fd)):
+                    raise Conflict()
+                attributes = os.listxattr(fd)
+                if info.st_mode & 0o7000 or set(attributes) - {DOS_ATTRIBUTE}:
                     raise ValueError()
+                if DOS_ATTRIBUTE in attributes:
+                    dos_attribute = os.getxattr(fd, DOS_ATTRIBUTE)
             finally:
                 os.close(fd)
         temp = '.ha-t3-' + secrets.token_hex(16)
@@ -229,6 +236,11 @@ def apply(source, selected, directories, versions, path, data):
                 if expected is not None:
                     os.fchown(fd, info.st_uid, info.st_gid)
                     os.fchmod(fd, stat.S_IMODE(info.st_mode))
+                    # Copy only Samba metadata from the original, never from the draft.
+                    if dos_attribute is not None:
+                        os.setxattr(fd, DOS_ATTRIBUTE, dos_attribute)
+                        if os.getxattr(fd, DOS_ATTRIBUTE) != dos_attribute:
+                            raise ValueError()
                 else:
                     os.fchmod(fd, 0o644)
                 os.fsync(fd)
