@@ -53,13 +53,41 @@ Bei einem bestehenden Paket kannst du die Sensoren für offene Threads und anony
 
 Für Sensoren und dauerhafte Meldungen kannst du das [optionale Paket](../examples/t3_code.yaml) einrichten. Erzeuge mit `openssl rand -hex 32` einen eigenen Schlüssel und hinterlege ihn in der App sowie als `t3_metrics_key` in der Datei `secrets.yaml` von Home Assistant. Starte die App neu. Passe den Hostnamen im Paket an (für die Test-App `local-t3-code-test`), prüfe die Konfiguration und starte Home Assistant nach Einbindung des Pakets neu. Port 8099 muss intern bleiben. [Ausführliche Anleitung](DOCS.md#optional-home-assistant-monitoring)
 
+## Git im Home-Assistant-Projekt
+
+Aktiviere mit `write-full` die Option **Git für das Home-Assistant-Projekt** und starte die App neu. Melde dich vorher als T3-Benutzer an, für GitHub bei Bedarf mit `gh auth login` und `gh auth setup-git`. Öffne `/ha/config`. Die App erkennt Branch und HTTPS-Adresse von `origin`, entfernt eingebettete Zugangsdaten und lädt den Verlauf separat. Alle versionierten Dateien müssen in der Kopie vorhanden sein. Beim Neustart ruft die App den aktuellen Stand mit `git fetch` ab. Git-Daten und IntelliJ-Einstellungen bleiben unter `/data/home/.ha-git` für alle Benutzer lesbar, auch nach dem Deaktivieren.
+
+Prüfe vor Änderungen `git status` und `git fetch`. Führe erst `ha-config refresh`, dann nach jeder Änderung `ha-config apply DATEI` aus. Ein lokaler Hook prüft beim Commit die Inhalte gegen den Live-Stand. Verwende für bereits versionierte Dateien auch in Unterordnern `git add -- DATEI`. Neue Dateien werden standardmäßig ignoriert. Prüfe jede neue Datei vor `git add -f -- DATEI`. Ein Push aktualisiert den Branch im ursprünglichen Repository nicht. Stimme automatische Backups vorher ab. [Details](DOCS.md#native-git-in-the-home-assistant-project)
+
 ## Optionaler Zugriff
 
-**Ausgewählte Konfigurationsordner** erstellt beim Start eine schreibgeschützte Kopie unter `/run/ha-selected`. Trage nur Namen direkt unter /config ein, etwa `blueprints`. Die Liste hat Vorrang vor dem vollständigen Zugriff. Versteckte Dateien, Verknüpfungen und typische Dateinamen mit Zugangsdaten werden ausgeschlossen. Prüfe den Inhalt vorher, denn eingebettete Geheimnisse können erhalten bleiben. Zum Entziehen beide Optionen deaktivieren und die App neu starten.
+**Dateizugriff auf Home Assistant** ist bei Neuinstallationen aus. Beim Update übernimmt `automatic` bisherige Leseoptionen. Der vollständige Lesezugriff zeigt eine gefilterte Kopie, die sich bei Bedarf aktualisieren lässt. Supervisor bindet den Live-Ordner immer beschreibbar ein. Nur root kann ihn direkt öffnen. Im Lesemodus erlaubt der Dateidienst nur die Aktualisierung der Kopie. Lass den Schutzmodus aktiviert.
+
+Sichere die HA-Konfiguration vor der Schreibfreigabe. Unter **Einstellungen → Apps → T3 Code → Konfiguration** stehen folgende Optionen zur Verfügung.
+
+- `disabled` sperrt den Zugriff auch bei eingetragenen Ordnern.
+- `read-only` zeigt eine Kopie unter `/ha/config` oder bei einer Auswahl unter `/run/ha-selected`.
+- `write-selected` erfordert mindestens eine vorhandene Datei oder einen Ordner direkt unter /config. Öffne `/run/ha-selected` als Projekt.
+- `write-all` ignoriert die neue Auswahl und erlaubt Änderungen unter `/ha/config`, auch an Zugangsdaten. Die Auswahl bleibt für einen späteren Moduswechsel gespeichert.
+- `write-full` ignoriert die Auswahl ebenfalls. Alle Agenten und SSH-Nutzer können Zugangsdaten lesen und ausführbare Skripte ändern. Dieser Modus kopiert auch versteckte Dateien und die originale `AGENTS.md`. Die zusätzlichen Anweisungen stehen in `/ha/AGENTS.md`. Dateien über 4 MiB (außer Protokollen), Datenbanken mit Begleitdateien, Verknüpfungen, Spezialdateien, `.git`, `.storage`, `.cloud`, `.ssh`, Python-Cacheordner sowie Versions- und Sperrdateien von HA bleiben ausgeschlossen.
+
+Mit `write-full` zeigt `ha-config refresh` die letzten 16 MiB pro Protokolldatei einschließlich `.log.1`, `.log.old` und `OZW_Log.txt`. Der Dienst lehnt Schreibzugriffe auf Protokolle ab. Prüfe den Zeitstempel. Unter Home Assistant OS findest du aktuelle Core-Meldungen unter **Einstellungen → System → Protokolle**, Zustandsänderungen im **Verlauf**.
+
+Klappe **Dateien und Ordner** auf. Unter **Konfigurationsdateien** kannst du `configuration.yaml`, `automations.yaml`, `scripts.yaml`, `scenes.yaml`, `groups.yaml` und `customize.yaml` einzeln auswählen. Für die ersten drei Dateien kannst du beide Ordnerlisten leer lassen. Nur die ausgewählten Dateien auf dieser Ebene lassen sich ersetzen. `secrets.yaml` und `.storage` bleiben bei begrenztem Zugriff ausgeschlossen.
+
+Unter **Häufige Konfigurationsordner** stehen `blueprints`, `custom_templates`, `packages`, `themes`, `dashboards`, `custom_components`, `esphome` und `www` zur Auswahl. Andere Namen kannst du unter **Weitere Konfigurationsordner** eintragen. Wähle nur vorhandene Dateien und Ordner. Ein fehlender Eintrag sperrt den Zugriff.
+
+**Beim Update** bleiben bisherige Ordnerlisten zusätzlich aktiv. Übertrage ihre Einträge vor dem Wechsel zu `write-all` oder `write-full` in **Dateien und Ordner** und leere die bisherigen Listen. So erhalten zuvor gesperrte Einstellungen beim Update keinen erweiterten Zugriff.
+
+Speichere die Einstellungen, starte die App neu und prüfe den Zugriff im Dashboard. Alle Agenten und SSH-Nutzer teilen die Rechte. Auch ausgewählte Dateien können Zugangsdaten enthalten. Außer bei `write-full` enthält die Kopie lesbare YAML-, JSON-, Jinja- und Markdown-Dateien. Versteckte Pfade, Verknüpfungen und die reservierte `AGENTS.md` bleiben ausgeschlossen. Bei einer Auswahl werden auch typische Namen mit Zugangsdaten ausgelassen. Grenzen der Kopie sind 4 MiB pro Datei (16 MiB für schreibgeschützte Protokolle), insgesamt 64 MiB und 10.000 Einträge.
+
+Öffne `/ha/config`, `/run/ha-selected` oder einen ausgewählten Ordner als Projekt. Außer bei `write-full` legt die App dort jeweils eine `AGENTS.md` an. Codex liest diese Projektanweisungen beim Start einer neuen Sitzung. Eine Skill-Installation ist nicht erforderlich. Andere Anbieter oder Sitzungen in einem anderen Projekt benötigen eventuell einen ausdrücklichen Hinweis.
+
+Vor der Planung führt der Agent selbst `ha-config refresh` aus und liest die aktuellen Dateien nach der Bestätigung **Refreshed**. Das funktioniert auch im Lesemodus. Die Aktualisierung berücksichtigt neue und entfernte Dateien, schreibt nie in Home Assistant und stoppt bei offenen Änderungen. Geänderte Zugriffsrechte erfordern weiterhin einen App-Neustart.
+
+Im Schreibmodus prüft der Agent jede Änderung, führt selbst `ha-config apply DATEI` aus und wartet auf **Applied and verified**. Möglich sind neue und geänderte Dateien in vorhandenen Ordnern. Die App prüft auf Konflikte und erhält Eigentümer und Berechtigungen. Sie übernimmt das Samba-Attribut `user.DOSATTRIB` aus der Originaldatei und prüft es vor dem Ersetzen. Bei anderen erweiterten Attributen oder besonderen Berechtigungsbits lehnt sie die Änderung ab. Home Assistant wird weder neu geladen noch neu gestartet. Bei Konflikten den Entwurf separat sichern und mit dem aktuellen Stand abgleichen. **Ein App-Neustart verwirft nicht übernommene Änderungen.** Zum Entziehen `disabled` wählen und die App neu starten. Frühere Kopien können erhalten bleiben.
 
 **SSH und SFTP** sind zunächst deaktiviert. Hinterlege in der App-Konfiguration ausschließlich öffentliche OpenSSH-Schlüssel, einen pro Eintrag. Starte die App neu. Verwende den Benutzer `coder` und den eingestellten Netzwerkport (Standard 2222). Vergleiche beim ersten Verbindungsaufbau den Fingerabdruck mit dem Dashboard. Remote-Editoren können Projekte unter `/data/home/projects` öffnen. [Anleitung für Windows](DOCS.md#open-a-remote-project-from-windows)
-
-**Home-Assistant-Konfigurationsdateien lesen** ist standardmäßig deaktiviert. Nach Aktivierung und Neustart können T3, Agenten und SSH-/SFTP-Nutzer unter `/ha/config` auch lesbare Zugangsdaten einsehen. Der Zugriff ist schreibgeschützt. Deaktiviere die Option und starte die App erneut, um den Zugriff zu entziehen. Bereits angelegte Kopien bleiben erhalten.
 
 Home-Assistant-Sicherungen lassen die npm- und pip-Paketcaches, den npm-Paketcache von T3, JetBrains-Toolbox-Downloadarchive, die standardmäßig von JetBrains Gateway heruntergeladenen IDE-Backends und IntelliJ-IDEA-Indizes aus. Nach einer Wiederherstellung kann die erste Installation oder IDE-Verbindung Dateien erneut herunterladen oder Indizes neu erstellen. Projekte, Konversationsverlauf, installierte Anbieter samt Anmeldedaten und die lokale Änderungshistorie von IntelliJ IDEA werden gesichert.
 

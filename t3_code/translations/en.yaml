@@ -5,15 +5,37 @@ configuration:
   memory_stop_mib:
     name: Stop T3 at memory threshold (MiB)
     description: Stop T3 after three high app memory readings five seconds apart. May interrupt jobs. Use 512 or more, or zero to disable. Restart to apply.
+  homeassistant_access_mode:
+    name: Home Assistant file access
+    description: Automatic preserves previous read settings and starts off on new installs. Expand Files and folders for limited access. Write-all ignores those choices and includes readable secrets. Write-full also allows script and dotfile changes and shows read-only logs. All agents and SSH users share access. Back up before enabling writes. Restart the app to apply.
+  homeassistant_git:
+    name: Git for the Home Assistant project
+    description: Only with write-full. Fetch the live repository's branch from its HTTPS origin using T3 user credentials. All agents and SSH users can read history. The separate Git data persists after disabling access. Restart to apply.
+  homeassistant_selection:
+    name: Files and folders
+    description: Select existing items only. A missing item blocks access. Write-selected requires at least one choice. Leave this section closed for write-all or write-full.
+    fields:
+      files:
+        name: Configuration files
+        description: Select individual YAML files directly under /config. No folder selection is required.
+      folders:
+        name: Common configuration folders
+        description: Choose top-level folders. Only supported file types are copied. Files can contain secrets.
+      custom_folders:
+        name: Custom configuration folders
+        description: Enter other top-level folder names here, one per entry.
+  homeassistant_common_folders:
+    name: Previous common folders
+    description: These earlier selections still apply. Move them into Files and folders and clear this list before switching to write-all.
   homeassistant_directories:
-    name: Selected configuration folders
-    description: List top-level folder names such as blueprints. Overrides full access with a filtered read-only copy at /run/ha-selected. Files may still contain secrets. Restart to refresh.
+    name: Previous custom folders
+    description: These earlier selections still apply. Move them into Files and folders and clear this list before switching to write-all.
   metrics_key:
     name: Optional metrics key
     description: Leave blank to disable. Use a unique random key of 32 to 128 letters, digits, underscores or hyphens for the optional Home Assistant package. Restart to apply.
   homeassistant_config_access:
-    name: Read Home Assistant configuration files
-    description: Allow T3, agents and SSH/SFTP users to read /ha/config, including any readable secrets. Files are mounted read-only. Restart the app after changing this setting.
+    name: Previous read setting
+    description: Only used in automatic mode for upgrades. Grants read-only access when no files or folders are selected.
   ssh_authorized_keys:
     name: SSH public keys
     description: Add one OpenSSH public key per entry to enable SSH and SFTP for coder. Empty disables the server. Never enter private keys.

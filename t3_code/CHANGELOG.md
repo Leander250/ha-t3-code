@@ -1,5 +1,58 @@
 # Changelog
 
+## 1.1.0
+
+- **Upgrade from 1.0.0 or earlier.** Supervisor now mounts the live Home Assistant configuration writable behind a root-only directory. Existing access stays off or read-only. Full reads use a filtered copy. Restarting discards unapplied edits. Keep Protection mode enabled and [review access before upgrading](DOCS.md#home-assistant-file-access).
+- Select individual top-level YAML files and folders. Agents can [refresh the copy and apply edits](DOCS.md#how-agents-refresh-and-apply-files) without restarting. The app checks for conflicts and verifies saved files.
+- Opt in to `write-full` for scripts, dotfiles and [native Git in remote IDEs](DOCS.md#native-git-in-the-home-assistant-project). **All agents and SSH users in this mode can read credentials and change executable code.** Logs stay read-only and show the last 16 MiB per file. Databases remain excluded.
+- Bundle T3 Code 0.1.17 on amd64 and arm64.
+
+## 1.1.0b9
+
+- Read the last 16 MiB of each log and rotated log in `write-full`. Logs stay read-only. The limits for other files (4 MiB each) and the whole copy (64 MiB) are unchanged.
+
+## 1.1.0b8
+
+- Retry the live scan once if a file is replaced between inspection and opening. When refresh fails, the CLI and app log now report the exception type, operation, sanitized relative path and OS error number when available.
+- Stage tracked files in subdirectories with `git add -- FILE`. Existing projects using the original wildcard rule upgrade automatically. New files remain ignored by default.
+
+## 1.1.0b7
+
+- Bundle T3 Code 0.1.17 on amd64 and arm64.
+- Enable [native Git](DOCS.md#native-git-in-the-home-assistant-project) with `write-full` to open `/ha/config` in T3 or a remote IDE. The app detects the live branch and HTTPS origin, strips embedded credentials and uses a separate persistent Git directory.
+- Keep IntelliJ metadata local to the app. A pre-commit hook checks staged file contents against the verified Home Assistant snapshot.
+
+## 1.1.0b6
+
+- Choose [`write-full`](DOCS.md#home-assistant-file-access) to edit scripts, dotfiles and other project files. All agents and SSH users can access credentials and change executable code. Existing access modes keep their previous permissions.
+- Read file logs and rotated logs with `ha-config refresh`. The app shows the last 4 MiB per log, blocks log writes and skips databases and their sidecars.
+- Keep the original `AGENTS.md` in the expanded copy. The app supplies its instructions in `/ha/AGENTS.md`.
+
+## 1.1.0b5
+
+- Preserve Samba's `user.DOSATTRIB` when applying edits to files saved through a Windows share. Other extended attributes and special permission bits still prevent replacement.
+
+## 1.1.0b4
+
+- Select top-level YAML files individually or combine them with folders for read-only access or agent edits.
+- Group the pickers under **Files and folders**. The new choices stay saved when switching to `write-all` and do not restrict that mode.
+- Earlier folder lists remain active. [Move previous selections](DOCS.md#home-assistant-file-access) before switching to `write-all`.
+
+## 1.1.0b3
+
+- Let agents refresh approved files with `ha-config refresh` before editing, without restarting the app. Refresh checks for pending changes and works in read-only mode too.
+- Add [project instructions](DOCS.md#how-agents-refresh-and-apply-files) for agents in the working copy and each selected folder. In write mode the agent also applies and verifies each intended edit.
+
+## 1.1.0b2
+
+- Select common Home Assistant folders from a menu. Existing custom selections remain active alongside the new choices. [Review folder access](DOCS.md#home-assistant-file-access) before enabling writes.
+
+## 1.1.0b1
+
+- Let agents apply reviewed edits to selected Home Assistant folders or across eligible configuration files. The app checks for conflicting edits and verifies saved contents.
+- Show a write warning in the dashboard and block empty or invalid write selections.
+- **Permission and behavior change.** Supervisor now mounts the configuration writable in a root-only location. Existing access stays off or read-only. Full reads now use a filtered startup copy. Restarting discards unapplied edits. Review the [upgrade and access instructions](DOCS.md#home-assistant-file-access) before updating.
+
 ## 1.0.0
 
 - Check for unfinished threads before a dashboard restart. The confirmation warns when a count is unavailable.

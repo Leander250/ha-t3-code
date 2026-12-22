@@ -140,13 +140,25 @@ async function render(request) {
   else el('signin').removeAttribute('href');
   countdown();
   el('error').textContent = translate(error) || '';
-  el('ha-config').textContent = haConfig === 'selected'
-    ? translate('Selected files are available as a read-only snapshot in /run/ha-selected. Restart the app to refresh it.')
-    : haConfig === 'read-only'
-    ? translate('Read-only access is on. T3, agents and SSH/SFTP users can read /ha/config, including any readable secrets.')
-    : haConfig === 'unavailable'
-      ? translate('Access is blocked. Check that Home Assistant mounted /ha/config read-only and the coder account can read it.')
-      : translate('Access is off. To allow read-only access, enable “Read Home Assistant configuration files” in the app configuration and restart the app.');
+  const access = {
+    'off': 'Access is off. Choose an access mode in the app configuration and restart the app.',
+    'read-only': 'Read-only snapshot in /ha/config. Files may contain secrets. Agents can run ha-config refresh.',
+    'selected': 'Selected files are available as a read-only snapshot in /run/ha-selected. Agents can run ha-config refresh.',
+    'write-selected': 'Write access to selected files and folders is on. Agents and SSH users can apply edits from /run/ha-selected to live Home Assistant files with ha-config apply. Agents run ha-config refresh before editing. Restarting discards unapplied edits.',
+    'write-all': 'Write access to all supported files is on. File and folder selections do not limit access. Agents and SSH users can change live files, including secrets, with ha-config apply from /ha/config. Agents run ha-config refresh before editing. Restarting discards unapplied edits.',
+    'write-full': 'Write access with write-full is on. File and folder selections do not limit access. All agents and SSH users can change scripts and credentials from /ha/config with ha-config apply. Run ha-config refresh for read-only logs (last 16 MiB each). Databases are excluded. Restarting discards unapplied edits.',
+    'unavailable': 'Access is blocked. Check the mode, selected files and folders, and app log.',
+  };
+  el('ha-config').textContent = translate(access[haConfig] ?? access.off);
+  const gitStatus = {
+    ready: 'Git is ready in /ha/config. Use ha-config apply before committing.',
+    offline: 'Git is using saved history. Fetch before committing.',
+    unavailable: 'Git setup failed. Check the live branch, HTTPS origin, sign-in and tracked files.',
+  };
+  if (haConfig === 'write-full' && gitStatus[data.haGit]) {
+    el('ha-config').textContent += ' ' + translate(gitStatus[data.haGit]);
+  }
+  el('ha-config').dataset.warning = ['write-selected', 'write-all', 'write-full', 'unavailable'].includes(haConfig);
   el('versions').textContent = 'App ' + versions.app + ' · ' + translate('Active T3') + ' ' + versions.t3 + ' · ' + translate('Bundled') + ' ' + versions.bundled;
   // Allowlist public fields. Never serialize the status payload or sign-in challenge.
   el('diagnostics').textContent = [

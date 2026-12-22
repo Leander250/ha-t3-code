@@ -178,3 +178,34 @@ test('German dashboard translates static text and accessible labels without chan
   }
   for (const label of labels) assert.notEqual(label.label, label.getAttribute());
 });
+
+test('file access warnings distinguish selected and all-folder writes and clear on revocation', async () => {
+  for (const language of ['en', 'de']) {
+    const { elements, data, poll } = await fixture(language);
+    const notice = elements['ha-config'];
+    for (const [mode, path] of [['write-selected', '/run/ha-selected'], ['write-all', '/ha/config'], ['write-full', '/ha/config']]) {
+      data.haConfig = mode;
+      data.haGit = 'ready';
+      await poll();
+      assert.equal(notice.dataset.warning, true);
+      assert.equal(notice.textContent.includes('Git'), mode === 'write-full');
+      assert.ok(notice.textContent.includes(path));
+      if (mode === 'write-full') assert.match(notice.textContent, language === 'de' ? /Protokolle/ : /read-only logs/);
+      if (mode !== 'write-selected') {
+        assert.match(notice.textContent, language === 'de' ? /begrenzt den Zugriff nicht/ : /do not limit access/);
+      } else {
+        assert.match(notice.textContent, language === 'de' ? /Dateien und Ordner/ : /files and folders/);
+      }
+      assert.match(notice.textContent, /ha-config apply/);
+      assert.match(notice.textContent, /ha-config refresh/);
+      assert.match(notice.textContent, language === 'de' ? /Schreibzugriff/ : /Write access/);
+    }
+    for (const mode of ['unavailable', 'selected', 'read-only', 'off']) {
+      data.haConfig = mode;
+      await poll();
+      assert.equal(notice.dataset.warning, mode === 'unavailable');
+      assert.doesNotMatch(notice.textContent, /ha-config apply/);
+      assert.equal(notice.textContent.includes('ha-config refresh'), ['selected', 'read-only'].includes(mode));
+    }
+  }
+});

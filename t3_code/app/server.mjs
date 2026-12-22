@@ -225,7 +225,7 @@ const server = http.createServer(async (req, res) => {
       limits: { cpuCores, memoryMiB, memoryStopped }, metrics: metricsDigest.length === 32,
       remainingMs: expiresAt ? Math.max(0, expiresAt - Date.now()) : null,
       history: history.snapshot(), accounts: accounts(), resources: resources(),
-      ssh: sshStatus(), haConfig: process.env.HA_CONFIG_ACCESS ?? 'off'
+      ssh: sshStatus(), haConfig: process.env.HA_CONFIG_ACCESS ?? 'off', haGit: process.env.HA_GIT ?? 'off'
     }));
   }
   if (req.method === 'POST' && req.url === '/cancel') {

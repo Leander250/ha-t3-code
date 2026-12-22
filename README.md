@@ -18,27 +18,28 @@ Install **T3 Code**, keep Protection mode enabled, start the app and choose **Op
 
 Open the [dashboard](t3_code/DOCS.md#dashboard) through Home Assistant ingress to check resource usage, connections, GitHub sign-in and SSH settings. T3 listens on loopback inside the container. T3 Connect makes the environment accessible to signed-in clients through an outbound managed tunnel. [Key-only SSH and SFTP](t3_code/DOCS.md#open-a-remote-project-from-windows) use port 2222 by default. The SSH server stays off until you supply a public key. The app requests no HA API, host network or Docker socket.
 
-[Read-only access to Home Assistant files](t3_code/DOCS.md#read-home-assistant-configuration-files) is off by default. Supervisor always mounts the configuration folder read-only. The app blocks the coding user from opening it until you enable access and restart the app. Protection mode stays on.
+[Home Assistant file access](t3_code/DOCS.md#home-assistant-file-access) starts off. Choose read-only access or allow agents to apply changes to individual top-level YAML files, selected folders or the full supported configuration. Supervisor mounts a private writable directory. T3 and SSH users work on copies and can submit files only in a write mode. Keep Protection mode on.
 
-[Resource controls and optional monitoring](t3_code/DOCS.md#resource-controls) let you restrict T3 CPU affinity, stop T3 on sustained memory pressure and configure Home Assistant sensors and notifications. For limited configuration access, use the [filtered snapshot](t3_code/DOCS.md#read-home-assistant-configuration-files).
+[Resource controls and optional monitoring](t3_code/DOCS.md#resource-controls) let you restrict T3 CPU affinity, stop T3 on sustained memory pressure and configure Home Assistant sensors and notifications. For limited configuration access, use the [filtered snapshot](t3_code/DOCS.md#home-assistant-file-access).
 
 Use trusted projects and accounts. Agents can read workspace credentials and access network services. Builds share CPU, memory and storage with Home Assistant. For unattended work, check the [Codex sandbox limitation](t3_code/DOCS.md#before-leaving-a-job-unattended) and test your permission settings first.
 
 ## Development
 
-Use Node.js 24, Docker with Linux containers and Bash. On ARM64 use `linux/arm64` in the build command.
+Use Node.js 24, Python 3.11 or later, Docker with Linux containers and Bash. On ARM64 use `linux/arm64` in the build command.
 
 ```sh
 node --test tests/*.test.mjs
+python3 -B tests/config_access.py
 docker build --platform linux/amd64 -t ha-t3-dev t3_code
 bash tests/smoke.sh
-bash tests/ssh.sh ha-t3-dev ghcr.io/leander250/ha-t3-code:0.8.0
+bash tests/ssh.sh ha-t3-dev ghcr.io/leander250/ha-t3-code:1.0.0
 bash tests/ha-config.sh
 ```
 
 The smoke test uses a disposable, unlinked server. It checks managed mode, local binding, CLI availability, ingress rejection, project creation and persistence. The SSH test checks login, SFTP, loopback forwarding, rejected keys and persistence across container replacement. Pass the new image and old image as arguments to test an upgrade. A real T3 account is required for end-to-end remote access.
 
-The configuration test uses sample files and an isolated Docker network (`172.30.32.0/29`) to check ingress status, SSH, read-only enforcement and revocation after restart.
+The configuration test uses sample files and an isolated Docker network (`172.30.32.0/29`) to check ingress status, SSH, read-only enforcement, scoped writes, conflicts and revocation after restart.
 
 Before release, run `bash tests/providers.sh` with internet access. This downloads Codex, Claude Code and Google Antigravity through T3's provider installer in separate disposable containers and checks discovery after container replacement. It uses short-lived local sessions only in those containers. Sign-in and a real thread still require a provider account.
 

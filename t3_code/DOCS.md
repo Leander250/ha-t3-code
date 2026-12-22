@@ -101,23 +101,52 @@ Host ha-t3
 
 The host key persists under `/data/ssh`. To revoke a key, remove it in HA and restart the app. Clear the list to stop SSH entirely. A separate Home Assistant SSH app connects to a different container.
 
-## Read Home Assistant configuration files
+## Home Assistant file access
 
-For limited access, leave full access off and add **Selected configuration folders**, one top-level folder name per entry, such as `blueprints`. Restart the app to create or refresh a read-only copy at `/run/ha-selected`. A nonempty list takes precedence over full access and blocks the live tree. To revoke access, clear the list, keep full access off and restart. Previously copied files may persist in projects or conversations.
+**Upgrade from 1.0.0 or earlier.** The default `automatic` mode preserves the previous off or read-only setting. The old `homeassistant_config_access` switch only affects this mode. Full read access shows a filtered copy refreshed at startup and on request. Git metadata and unsupported files stay excluded. Supervisor mounts the live directory writable behind a root-only directory even when access is off. The local file service accepts refresh requests in read-only mode and allows changes to HA only in write modes. Keep Protection mode enabled.
 
-Only plain YAML, JSON, Jinja and Markdown files are included. Hidden paths, symbolic and hard links, files larger than 4 MiB and common secret filenames are blocked. A missing folder, excessive size (64 MiB total), too many entries (10,000) or an invalid name can make the snapshot unavailable. Review selected directories first. **Inline secrets and personal information can still be present.**
+1. Back up your HA configuration before enabling writes. In **Settings → Apps → T3 Code → Configuration**, choose **Home Assistant file access**.
+2. For limited access, expand **Files and folders**. Under **Configuration files**, select any of `configuration.yaml`, `automations.yaml`, `scripts.yaml`, `scenes.yaml`, `groups.yaml` and `customize.yaml`. For example, choose `write-selected` and select just the first three to edit your configuration, automations and scripts. You can leave both folder lists empty.
+3. Optionally select **Common configuration folders** such as `blueprints`, `custom_templates`, `packages`, `themes`, `dashboards`, `custom_components`, `esphome` or `www`. Enter other top-level names under **Custom configuration folders**. Use letters, digits, underscores, dots or hyphens and start with a letter, digit or underscore. Select existing items only. A missing file or folder blocks the selection.
+4. Save and restart the **app** when no jobs are running. Check **Open Web UI → Home Assistant files**. Open the corresponding path as a project in T3.
 
-For full read-only access, leave the list empty and follow the steps below.
+| Mode | Files and folders | Working copy |
+| --- | --- | --- |
+| `automatic` | Optional | Off on a new install. Existing selections stay read-only, as does previous full read access. |
+| `disabled` | Ignored | None |
+| `read-only` | Optional | `/run/ha-selected` with a selection, otherwise `/ha/config` |
+| `write-selected` | At least one file or folder | `/run/ha-selected`, for example `/run/ha-selected/automations.yaml` |
+| `write-all` | Saved for reuse, ignored in this mode | `/ha/config`, including all supported readable files |
+| `write-full` | Saved for reuse, ignored in this mode | `/ha/config`, with scripts, dotfiles and read-only log snapshots |
 
-Access is off by default, including after an upgrade. Leave **Protection mode** on. This setting applies to every T3 project, agent and SSH/SFTP session in the app. Anyone with access can copy readable files, which may include `secrets.yaml`, tokens and other private data.
+**Use write-full only with trusted agents and SSH users.** Everyone with access can read plaintext credentials and change executable code. This mode copies readable regular files without an extension allowlist. It skips non-log files over 4 MiB, database names and sidecars, SQLite databases identified by their header, links, special files, `.git`, `.storage`, `.cloud`, `.ssh`, Python bytecode cache directories and HA version and lock files. Enable the separate Git option below for repository detection. The original `AGENTS.md` stays in the copy. Read the additional instructions in `/ha/AGENTS.md` if your agent does not load parent instructions.
 
-1. In **Settings → Apps → T3 Code → Configuration**, enable **Read Home Assistant configuration files** (`homeassistant_config_access`).
-2. Save and restart **T3 Code** when no jobs are running. Choose **Open Web UI** and check **Home Assistant files** for the active setting.
-3. In the remote T3 terminal, run `ls -l /ha/config/configuration.yaml`. Open `/ha/config` to inspect the live configuration. Keep edits and build outputs in a writable project under `/data/home/projects`.
+Run `ha-config refresh` for current file logs. The copy includes the last 16 MiB of each `.log` file, rotations such as `.log.1` and `.log.old`, and `OZW_Log.txt`. The service rejects log writes. Check timestamps. On Home Assistant OS use **Settings → System → Logs** for current Core messages and **History** for light and motion changes. Avoid sharing logs containing secrets.
 
-To revoke access, turn the switch off, save and restart the app. Copies already made in projects or conversations remain there.
+**Upgrading with saved folder lists.** Earlier selections can still appear as **Previous common folders** or **Previous custom folders**. They count alongside the new choices. Move those entries into **Files and folders** and clear the previous lists before using `write-all` or `write-full`. This keeps configurations that were previously blocked from gaining access during an upgrade.
 
-Supervisor mounts the configuration folder read-only on every start. With access off, only container root can traverse its parent directory. With access on, the non-root `coder` account can read files allowed by their existing permissions. The app never changes permissions on HA files. If the mount is missing, writable or inaccessible to `coder`, the app keeps access blocked and reports this in the Web UI and log.
+**Every agent and SSH user shares these permissions.** SFTP edits affect the working copy. A write grant can change HA behavior, including what automations execute. The all-folder modes can expose secrets. Selective access excludes `secrets.yaml`, hidden paths such as `.storage` and common secret filenames. Inline credentials and personal information may still be present. Only allow trusted projects and users.
+
+### Native Git in the Home Assistant project
+
+Choose `write-full`, enable **Git for the Home Assistant project** and restart the app. This option starts off. Sign in as the T3 user first. For GitHub, run `gh auth login` and `gh auth setup-git` if needed. Set your commit name and email with Git. Check the dashboard and reopen `/ha/config`. Leave automatic pulls off.
+
+The live configuration must have a regular `.git` directory, a named branch, an HTTPS `origin` and all tracked files available in the snapshot. The app removes credentials from the URL, clones the remote branch without checking out files, then attaches its own index to the snapshot. It never imports live hooks, credentials, local commits or the live index. Later starts fetch without merging. If the remote is unavailable, an existing local repository can still be used. Git data and IntelliJ settings persist under `/data/home/.ha-git` even after access is disabled. Everyone with workspace access can read that history.
+
+Check `git status` and `git fetch` before editing. Stop on divergence or unexpected differences. Run `ha-config refresh`, edit, run `ha-config apply FILE` for each change and review the staged diff. Use ordinary Git to commit and push. A local pre-commit hook rejects staged contents that differ from the live version. A user can bypass this hook. Stage tracked files with `git add -- FILE`, including files in subdirectories. New files are ignored by default. Only use `git add -f -- FILE` for individually reviewed new files. Never commit credentials or logs.
+
+Pushing leaves the original checkout's branch and index unchanged. Coordinate other pushers such as nightly backups before pushing. Avoid checkout, pull and reset operations that would overwrite the snapshot. IntelliJ's `.idea` directory is excluded from live file access.
+
+### How agents refresh and apply files
+
+Open `/ha/config`, `/run/ha-selected` or one of its selected folders as the project. Except in `write-full`, the app creates an `AGENTS.md` instruction file in the project root and each selected top-level folder. Codex reads project instructions when starting a session. Start a new thread in one of those directories after upgrading. A thread in an unrelated repository or a provider that ignores `AGENTS.md` may need an explicit request. No skill installation is required.
+
+1. Before planning a change, the agent runs `ha-config refresh` and checks for **Refreshed**. This updates the shared working copy from the files and folders approved at startup. Folder refreshes include new and removed files. Individually selected top-level files must still exist. It also updates the versions used for conflict checks. The command works in read-only mode and never writes to Home Assistant.
+2. The agent reads the refreshed files. In write mode, it reviews each intended edit, runs `ha-config apply FILE` and checks for **Applied and verified**. The writer checks for external edits before replacing a file, preserves its owner, group and permissions, and verifies the saved bytes. It does not validate HA syntax, reload configuration or restart HA.
+
+Refresh stops if it finds pending changes to eligible files, including additions or deletions. Avoid concurrent edits. On a conflict, have the agent preserve the draft outside the working copy before reconciling changes. **Restarting the app discards unapplied edits.** A change to folder permissions or access mode requires an app restart. Choose `disabled` and restart to revoke access. Copies in projects or conversations may remain.
+
+Outside `write-full`, the working copy includes readable YAML, JSON, Jinja and Markdown files. Hidden paths, links, special files and the reserved `AGENTS.md` are excluded. For individually selected top-level files, the writer can replace only those exact files. Within approved folders it supports creating and replacing files in existing directories. When replacing a file, the writer preserves Samba's `user.DOSATTRIB` from the live file and verifies it before replacement. It refuses to delete files, create directories or replace files with special permission bits or any other extended attributes. Invalid selections, nested mounts or copies exceeding 4 MiB per file (16 MiB for read-only logs), 64 MiB total or 10,000 entries can block access. Check the app log and narrow the selection if needed.
 
 ## Before leaving a job unattended
 

@@ -1,0 +1,52 @@
+#!/usr/bin/python3 -I
+"""Refresh the working copy or send one reviewed file to the private HA service."""
+import argparse
+import json
+import os
+from pathlib import Path
+import socket
+import stat
+import sys
+
+
+def read_local(path):
+    if path.resolve(strict=True) != path:
+        sys.exit('Use the original file path without links or parent references.')
+    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
+    with os.fdopen(fd, 'rb') as stream:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            sys.exit('Expected a regular file without links.')
+        data = stream.read(4 * 1024 * 1024 + 1)
+        if len(data) > 4 * 1024 * 1024:
+            sys.exit('File exceeds 4 MiB.')
+        return data
+
+
+parser = argparse.ArgumentParser(description=__doc__)
+commands = parser.add_subparsers(dest='action', required=True)
+commands.add_parser('refresh', help='Update the configured working copy before editing.')
+commands.add_parser('apply', help='Apply one reviewed file to HA.').add_argument('file', type=Path)
+commands.add_parser('verify', help='Compare stdin with a live snapshot file.').add_argument('file', type=Path)
+args = parser.parse_args()
+try:
+    request = {'action': args.action}
+    data = b''
+    expected = 'Refreshed'
+    if args.action in ('apply', 'verify'):
+        path = args.file.absolute()
+        data = read_local(path) if args.action == 'apply' else sys.stdin.buffer.read(4 * 1024 * 1024 + 1)
+        request.update(path=str(path), size=len(data))
+        expected = 'Applied and verified' if args.action == 'apply' else 'Verified'
+    with socket.socket(socket.AF_UNIX) as client:
+        client.settimeout(60)
+        client.connect('/run/ha-config.sock')
+        client.sendall(json.dumps(request).encode() + b'\n' + data)
+        client.shutdown(socket.SHUT_WR)
+        with client.makefile('rb') as response:
+            result = response.read(1024).decode()
+        if result != expected:
+            sys.exit(result or 'No confirmation from the HA file service.')
+        print(f'{result} {path}' if args.action == 'apply' else result)
+except OSError as error:
+    sys.exit(f'Cannot {args.action}. Check Home Assistant file access. {error}')
