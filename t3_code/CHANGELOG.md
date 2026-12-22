@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0b9
+
+- Read the last 16 MiB of each log and rotated log in `write-full`. Logs stay read-only. The limits for other files (4 MiB each) and the whole copy (64 MiB) are unchanged.
+
 ## 1.1.0b8
 
 - Retry the live scan once if a file is replaced between inspection and opening. When refresh fails, the CLI and app log now report the exception type, operation, sanitized relative path and OS error number when available.

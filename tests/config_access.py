@@ -82,11 +82,14 @@ class AccessTest(unittest.TestCase):
         full = ha.Selection(full=True)
         path = Path('blueprints/home-assistant.log')
         log = self.live / path
-        log.write_bytes(b'old' + b'x' * ha.MAX_FILE + b'end')
+        limit = 16 * 1024 * 1024
+        tail = b'x' * (limit - 3) + b'end'
+        log.write_bytes(b'old' + tail)
         os.utime(log, (1000000000, 1000000000))
         self.assertFalse(ha.permitted(path.name, ha.Selection()))
         dirs, versions = ha.snapshot(self.source, self.copy, full, True)
-        self.assertEqual((self.copy / path).read_bytes(), b'x' * (ha.MAX_FILE - 3) + b'end')
+        self.assertEqual((self.copy / path).stat().st_size, limit)
+        self.assertEqual((self.copy / path).read_bytes(), tail)
         self.assertEqual((self.copy / path).stat().st_mode & 0o222, 0)
         self.assertEqual((self.copy / path).stat().st_mtime_ns, log.stat().st_mtime_ns)
         for name in ['example.log', 'example.log.old', 'test.LOG.1', 'home-assistant.log.fault',
@@ -95,14 +98,23 @@ class AccessTest(unittest.TestCase):
                 ha.apply(self.live, full, dirs, versions, Path(name), b'bad')
         with self.assertRaises(ValueError):
             ha.apply(self.live, full, dirs, versions, path, b'bad')
+        with self.assertRaises(ValueError):
+            ha.apply(self.live, full, dirs, versions, Path('large.yaml'), tail)
+        with log.open('ab') as stream:
+            stream.write(b'next')
+        dirs, versions = ha.refresh(self.source, self.copy, full, versions)
+        self.assertEqual((self.copy / path).read_bytes(), tail[4:] + b'next')
         log.rename(log.with_suffix('.log.1'))
         log.write_bytes(b'new')
         dirs, versions = ha.refresh(self.source, self.copy, full, versions)
         self.assertEqual((self.copy / path).read_bytes(), b'new')
         self.assertEqual((self.copy / path.with_suffix('.log.1')).stat().st_mode & 0o222, 0)
+        self.assertEqual((self.copy / path.with_suffix('.log.1')).stat().st_size, limit)
+        log.with_suffix('.log.1').unlink()
         os.utime(log, (1100000000, 1100000000))
         dirs, versions = ha.refresh(self.source, self.copy, full, versions)
         self.assertEqual((self.copy / path).stat().st_mtime_ns, log.stat().st_mtime_ns)
+        self.assertFalse((self.copy / path.with_suffix('.log.1')).exists())
         log.unlink()
         ha.refresh(self.source, self.copy, full, versions)
         self.assertFalse((self.copy / path).exists())

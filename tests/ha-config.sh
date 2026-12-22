@@ -322,6 +322,17 @@ docker exec "$supervisor" sh -ec '
   echo second >/fixture/core.log
 '
 remote 'ha-config refresh && grep -qx second /ha/config/core.log'
+docker exec "$supervisor" sh -ec 'truncate -s 17M /fixture/core.log && echo latest >>/fixture/core.log'
+remote '
+  set -e
+  ha-config refresh
+  test "$(stat -c %s /ha/config/core.log)" = 16777216
+  test "$(tail -c 7 /ha/config/core.log)" = latest
+  test ! -w /ha/config/core.log
+  ha-config refresh
+'
+docker exec "$supervisor" sh -ec 'echo second >/fixture/core.log'
+remote 'ha-config refresh && grep -qx second /ha/config/core.log'
 
 # A synthetic HTTPS origin resolves to a disposable, offline bare repository.
 docker exec "$supervisor" git -C /fixture remote add origin https://unused:dummy@example.invalid/ha.git

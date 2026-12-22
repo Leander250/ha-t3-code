@@ -19,6 +19,7 @@ SELECTED = Path('/run/ha-selected')
 SOCKET = '/run/ha-config.sock'
 DOS_ATTRIBUTE = 'user.DOSATTRIB'
 MAX_FILE = 4 * 1024 * 1024
+MAX_LOG = 16 * 1024 * 1024
 EXCLUDED = re.compile(r'secret|password|credential|token|private[_-]?key', re.I)
 DATABASE = re.compile(r'\.(?:db[0-9]*|sqlite[0-9]*|s[23]db)(?:$|[-.])', re.I)
 SQLITE_HEADER = b'SQLite format 3\x00'
@@ -109,7 +110,7 @@ class ReplacedFile(ValueError):
     pass
 
 
-def read_file(parent, name, *, full_scan=False):
+def read_file(parent, name, *, full_scan=False, log_copy=False):
     info = os.stat(name, dir_fd=parent, follow_symlinks=False)
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
         raise NotRegular()
@@ -118,14 +119,16 @@ def read_file(parent, name, *, full_scan=False):
         if not os.path.samestat(info, os.fstat(fd)):
             raise ReplacedFile()
         tail = full_scan and LOG.search(name)
+        # Only the live scan may truncate. Check the entire working copy for edits.
+        limit = MAX_LOG if tail or log_copy else MAX_FILE
         if full_scan:
             if info.st_size > MAX_FILE and not tail:
                 raise NotRegular()
             if stream.read(len(SQLITE_HEADER)) == SQLITE_HEADER:
                 raise NotRegular()
-            stream.seek(max(0, info.st_size - MAX_FILE))
-        data = stream.read(MAX_FILE if tail else MAX_FILE + 1)
-        if len(data) > MAX_FILE:
+            stream.seek(max(0, info.st_size - limit))
+        data = stream.read(limit if tail else limit + 1)
+        if len(data) > limit:
             raise ValueError()
         return data, info
 
@@ -214,7 +217,8 @@ def scan(source_fd, selection, *, contents=True, progress=None):
                 path = relative / name
                 progress.at('read-' + side, path)
                 try:
-                    data, info = read_file(parent, name, full_scan=selection.full and contents)
+                    data, info = read_file(parent, name, full_scan=selection.full and contents,
+                                           log_copy=selection.full and not contents and LOG.search(name))
                 except (PermissionError, FileNotFoundError, NotRegular):
                     continue
                 remaining -= len(data)
@@ -273,7 +277,7 @@ def apply(source, selected, directories, versions, path, data, *, log_mtime=None
     if (log and log_mtime is None) or (selected.full and data.startswith(SQLITE_HEADER)):
         raise ValueError()
     if (path.is_absolute() or '..' in path.parts or path.parent not in directories
-            or not permitted(path.name, selected) or len(data) > MAX_FILE):
+            or not permitted(path.name, selected) or len(data) > (MAX_LOG if log else MAX_FILE)):
         raise ValueError()
     # The root directory descriptor also covers siblings. Only existing,
     # explicitly selected root files may be replaced through it.
@@ -284,7 +288,7 @@ def apply(source, selected, directories, versions, path, data, *, log_mtime=None
         expected = versions.get(path)
         dos_attribute = None
         if expected is not None:
-            current, info = read_file(parent, name)
+            current, info = read_file(parent, name, log_copy=log)
             if version(current, info) != expected:
                 raise Conflict()
             if current == data and (not log or info.st_mtime_ns == log_mtime):
@@ -325,7 +329,7 @@ def apply(source, selected, directories, versions, path, data, *, log_mtime=None
                 # Create without clobbering a new, excluded or previously unreadable file.
                 os.link(temp, name, src_dir_fd=parent, dst_dir_fd=parent)
             else:
-                if version(*read_file(parent, name)) != expected:
+                if version(*read_file(parent, name, log_copy=log)) != expected:
                     raise Conflict()
                 os.replace(temp, name, src_dir_fd=parent, dst_dir_fd=parent)
         finally:
@@ -334,7 +338,7 @@ def apply(source, selected, directories, versions, path, data, *, log_mtime=None
             except FileNotFoundError:
                 pass
         os.fsync(parent)
-        saved, info = read_file(parent, name)
+        saved, info = read_file(parent, name, log_copy=log)
         if saved != data:
             raise Conflict()
         versions[path] = version(saved, info)
@@ -381,7 +385,8 @@ def refresh(source_fd, target, selection, versions, *, progress=None):
     for path in versions.keys() - fresh.keys():
         progress.at('remove-copy', path)
         with open_directory(target, path.parent, local_dirs[path.parent]) as parent:
-            if version(*read_file(parent, path.name)) != local[path]:
+            log = selection.full and LOG.search(path.name)
+            if version(*read_file(parent, path.name, log_copy=log)) != local[path]:
                 raise PendingEdits()
             os.unlink(path.name, dir_fd=parent)
     return fresh_dirs, fresh
@@ -476,7 +481,7 @@ def start():
         guide = FULL.parent / 'AGENTS.md'
         guide.write_text(INSTRUCTIONS + WRITE_INSTRUCTIONS + (
             '\nLog files are read-only snapshots. Refresh before reading them. Large logs show only '
-            'the last 4 MiB. Use Home Assistant History for state changes and system logs for '
+            'the last 16 MiB. Use Home Assistant History for state changes and system logs for '
             'current Core messages when available. Never publish logs or credentials.\n'
             'If Git is attached, check status and fetch before editing. Stop on divergence or '
             'unexpected changes. Apply and verify each file before staging it. Use '
