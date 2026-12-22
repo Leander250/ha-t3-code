@@ -183,12 +183,13 @@ test('file access warnings distinguish selected and all-folder writes and clear 
   for (const language of ['en', 'de']) {
     const { elements, data, poll } = await fixture(language);
     const notice = elements['ha-config'];
-    for (const [mode, path] of [['write-selected', '/run/ha-selected'], ['write-all', '/ha/config']]) {
+    for (const [mode, path] of [['write-selected', '/run/ha-selected'], ['write-all', '/ha/config'], ['write-full', '/ha/config']]) {
       data.haConfig = mode;
       await poll();
       assert.equal(notice.dataset.warning, true);
       assert.ok(notice.textContent.includes(path));
-      if (mode === 'write-all') {
+      if (mode === 'write-full') assert.match(notice.textContent, language === 'de' ? /Protokolle/ : /read-only logs/);
+      if (mode !== 'write-selected') {
         assert.match(notice.textContent, language === 'de' ? /begrenzt den Zugriff nicht/ : /do not limit access/);
       } else {
         assert.match(notice.textContent, language === 'de' ? /Dateien und Ordner/ : /files and folders/);

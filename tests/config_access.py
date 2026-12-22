@@ -33,6 +33,79 @@ class AccessTest(unittest.TestCase):
         self.file.chmod(0o640)
         (self.live / 'outside.yaml').write_bytes(b'outside')
 
+    def test_full_mode_is_explicit_and_preserves_project_files(self):
+        names = ['.gitignore', '.gitattributes', 'AGENTS.md', 'script.sh',
+                 'test.py', 'site.js', 'test.conf', 'token.txt', 'no_extension']
+        for name in names:
+            (self.live / name).write_bytes(b'original')
+        mode, full = ha.access({'homeassistant_access_mode': 'write-full'})
+        self.assertEqual(mode, 'write-full')
+        self.assertTrue(full.full)
+        with self.assertRaises(ValueError):
+            ha.access({'homeassistant_access_mode': mode, 'homeassistant_directories': ['blueprints']})
+        for name in names:
+            self.assertFalse(ha.permitted(name, ha.Selection()))
+        dirs, versions = ha.snapshot(self.source, self.copy, full, True)
+        for name in names:
+            self.assertEqual((self.copy / name).read_bytes(), b'original')
+            (self.copy / name).write_bytes(b'updated')
+            ha.apply(self.live, full, dirs, versions, Path(name), b'updated')
+            self.assertEqual((self.live / name).read_bytes(), b'updated')
+        ha.refresh(self.source, self.copy, full, versions)
+
+    def test_full_mode_blocks_databases_and_private_runtime_files(self):
+        full = ha.Selection(full=True)
+        for name in ['.storage', '.git', '.ssh', '__pycache__']:
+            (self.live / name).mkdir()
+            (self.live / name / 'data').write_bytes(b'private')
+        blocked = ['ha.db', 'ha.db-shm', 'ha.db-wal', 'zigbee.db-journal', 'ha.sqlite',
+                   'ha.SQLITE3-wal', '.ha_run.lock', '.git/config', '.storage/data',
+                   '.ssh/data', '__pycache__/data']
+        for name in blocked:
+            (self.live / name).write_bytes(b'private')
+        magic = b'SQLite format 3\x00data'
+        (self.live / 'renamed').write_bytes(magic)
+        (self.live / 'large').write_bytes(b'x' * (ha.MAX_FILE + 1))
+        (self.live / 'linked').symlink_to(self.file)
+        dirs, versions = ha.snapshot(self.source, self.copy, full, True)
+        for name in blocked + ['linked', 'renamed', 'large']:
+            with self.subTest(name=name):
+                self.assertFalse((self.copy / name).exists())
+                with self.assertRaises((ValueError, FileExistsError)):
+                    ha.apply(self.live, full, dirs, versions, Path(name), b'bad')
+        with self.assertRaises(ValueError):
+            ha.apply(self.live, full, dirs, versions, Path('new'), magic)
+        self.assertEqual((self.live / 'renamed').read_bytes(), magic)
+
+    def test_full_logs_refresh_rotate_and_never_apply(self):
+        full = ha.Selection(full=True)
+        path = Path('blueprints/home-assistant.log')
+        log = self.live / path
+        log.write_bytes(b'old' + b'x' * ha.MAX_FILE + b'end')
+        os.utime(log, (1000000000, 1000000000))
+        self.assertFalse(ha.permitted(path.name, ha.Selection()))
+        dirs, versions = ha.snapshot(self.source, self.copy, full, True)
+        self.assertEqual((self.copy / path).read_bytes(), b'x' * (ha.MAX_FILE - 3) + b'end')
+        self.assertEqual((self.copy / path).stat().st_mode & 0o222, 0)
+        self.assertEqual((self.copy / path).stat().st_mtime_ns, log.stat().st_mtime_ns)
+        for name in ['example.log', 'example.log.old', 'test.LOG.1', 'home-assistant.log.fault',
+                     'OZW_Log.txt', 'example.log.2.gz']:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                ha.apply(self.live, full, dirs, versions, Path(name), b'bad')
+        with self.assertRaises(ValueError):
+            ha.apply(self.live, full, dirs, versions, path, b'bad')
+        log.rename(log.with_suffix('.log.1'))
+        log.write_bytes(b'new')
+        dirs, versions = ha.refresh(self.source, self.copy, full, versions)
+        self.assertEqual((self.copy / path).read_bytes(), b'new')
+        self.assertEqual((self.copy / path.with_suffix('.log.1')).stat().st_mode & 0o222, 0)
+        os.utime(log, (1100000000, 1100000000))
+        dirs, versions = ha.refresh(self.source, self.copy, full, versions)
+        self.assertEqual((self.copy / path).stat().st_mtime_ns, log.stat().st_mtime_ns)
+        log.unlink()
+        ha.refresh(self.source, self.copy, full, versions)
+        self.assertFalse((self.copy / path).exists())
+
     def test_upgrades_are_never_writable(self):
         legacy = {'homeassistant_config_access': True}
         self.assertEqual(ha.access({}), ('off', ha.Selection()))

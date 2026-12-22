@@ -21,6 +21,7 @@ chown -h coder:coder /data/home
 chmod 0700 /ha /ha-live
 if mountpoint -q /ha/config; then exit 1; fi
 rm -rf /run/ha-selected /ha/config /run/ha-config.sock
+rm -f /ha/AGENTS.md
 cpu=0
 memory=0
 metrics_key=

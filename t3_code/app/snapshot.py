@@ -20,6 +20,10 @@ SOCKET = '/run/ha-config.sock'
 DOS_ATTRIBUTE = 'user.DOSATTRIB'
 MAX_FILE = 4 * 1024 * 1024
 EXCLUDED = re.compile(r'secret|password|credential|token|private[_-]?key', re.I)
+DATABASE = re.compile(r'\.(?:db[0-9]*|sqlite[0-9]*|s[23]db)(?:$|[-.])', re.I)
+SQLITE_HEADER = b'SQLite format 3\x00'
+LOG = re.compile(r'(?:\.log(?:$|[.-])|^OZW_Log\.txt$)', re.I)
+PRIVATE = {'.git', '.storage', '.ssh', '.cloud', '.ha_run.lock', '.ha_version', '__pycache__'}
 EXTENSIONS = {'.yaml', '.yml', '.json', '.jinja', '.jinja2', '.j2', '.md'}
 ROOT_FILES = {'configuration.yaml', 'automations.yaml', 'scripts.yaml', 'scenes.yaml',
               'groups.yaml', 'customize.yaml'}
@@ -41,8 +45,10 @@ disappear when this app restarts.
 class Selection(NamedTuple):
     folders: tuple[str, ...] = ()
     files: frozenset[str] = frozenset()
+    full: bool = False
 
     def __bool__(self):
+        # Only a path selection restricts the snapshot to specific folders or files.
         return bool(self.folders or self.files)
 
 
@@ -77,12 +83,15 @@ def access(options):
         return mode, selected
     # Keep formerly invalid write-all + legacy lists blocked on upgrade. New
     # picker values are retained by Supervisor when switching between modes.
-    if mode == 'write-all' and not any(legacy):
-        return mode, Selection()
+    if mode in ('write-all', 'write-full') and not any(legacy):
+        return mode, Selection(full=mode == 'write-full')
     raise ValueError()
 
 
 def permitted(name, selected):
+    if selected.full:
+        return (name.lower() not in PRIVATE and not name.startswith('.ha-t3-')
+                and not DATABASE.search(name))
     return (not name.startswith('.') and name != 'AGENTS.md'
             and Path(name).suffix.lower() in EXTENSIONS
             and not (selected and EXCLUDED.search(name)))
@@ -96,7 +105,7 @@ class NotRegular(ValueError):
     pass
 
 
-def read_file(parent, name):
+def read_file(parent, name, *, full_scan=False):
     info = os.stat(name, dir_fd=parent, follow_symlinks=False)
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
         raise NotRegular()
@@ -104,14 +113,28 @@ def read_file(parent, name):
     with os.fdopen(fd, 'rb') as stream:
         if not os.path.samestat(info, os.fstat(fd)):
             raise ValueError()
-        data = stream.read(MAX_FILE + 1)
+        tail = full_scan and LOG.search(name)
+        if full_scan:
+            if info.st_size > MAX_FILE and not tail:
+                raise NotRegular()
+            if stream.read(len(SQLITE_HEADER)) == SQLITE_HEADER:
+                raise NotRegular()
+            stream.seek(max(0, info.st_size - MAX_FILE))
+        data = stream.read(MAX_FILE if tail else MAX_FILE + 1)
         if len(data) > MAX_FILE:
             raise ValueError()
         return data, info
 
 
+class Version(NamedTuple):
+    identity: tuple[int, int]
+    ctime_ns: int
+    digest: bytes
+    mtime_ns: int
+
+
 def version(data, info):
-    return identity(info), info.st_ctime_ns, hashlib.sha256(data).digest()
+    return Version(identity(info), info.st_ctime_ns, hashlib.sha256(data).digest(), info.st_mtime_ns)
 
 
 def scan(source_fd, selection, *, contents=True):
@@ -139,19 +162,22 @@ def scan(source_fd, selection, *, contents=True):
             raise ValueError('Expected a directory without links')
         for root, dirs, files, parent in os.fwalk(folder, dir_fd=source_fd, follow_symlinks=False):
             entries -= len(dirs) + len(files) + 1
-            if not contents and Path(root) == Path(folder) and 'AGENTS.md' in files:
+            if not contents and not selection.full and Path(root) == Path(folder) and 'AGENTS.md' in files:
                 entries += 1  # The app adds this file after scanning the source.
             if entries < 0:
                 raise ValueError()
-            dirs[:] = [d for d in dirs if not d.startswith('.') and d != '__pycache__'
-                       and not (selection and EXCLUDED.search(d))]
+            if selection.full:
+                dirs[:] = [d for d in dirs if permitted(d, selection)]
+            else:
+                dirs[:] = [d for d in dirs if not d.startswith('.') and d != '__pycache__'
+                           and not (selection and EXCLUDED.search(d))]
             relative = Path(root)
             directories[relative] = identity(os.fstat(parent))
             for name in files:
                 if not permitted(name, selection):
                     continue
                 try:
-                    data, info = read_file(parent, name)
+                    data, info = read_file(parent, name, full_scan=selection.full and contents)
                 except (PermissionError, FileNotFoundError, NotRegular):
                     continue
                 remaining -= len(data)
@@ -171,6 +197,12 @@ def snapshot(source_fd, target, selection, writable):
         (target / path).mkdir(parents=True, exist_ok=True)
     for path, data in files.items():
         (target / path).write_bytes(data)
+        if selection.full and LOG.search(path.name):
+            (target / path).chmod(0o440)
+            os.utime(target / path, ns=(versions[path].mtime_ns,) * 2)
+    if selection.full:
+        # Keep the repository's own AGENTS.md byte-identical.
+        return directories, versions
     instructions = INSTRUCTIONS + (WRITE_INSTRUCTIONS if writable else '')
     for folder in ['', *selection.folders]:
         (target / folder / 'AGENTS.md').write_text(instructions)
@@ -197,7 +229,10 @@ class Conflict(Exception):
     pass
 
 
-def apply(source, selected, directories, versions, path, data):
+def apply(source, selected, directories, versions, path, data, *, log_mtime=None):
+    log = selected.full and LOG.search(path.name)
+    if (log and log_mtime is None) or (selected.full and data.startswith(SQLITE_HEADER)):
+        raise ValueError()
     if (path.is_absolute() or '..' in path.parts or path.parent not in directories
             or not permitted(path.name, selected) or len(data) > MAX_FILE):
         raise ValueError()
@@ -213,7 +248,7 @@ def apply(source, selected, directories, versions, path, data):
             current, info = read_file(parent, name)
             if version(current, info) != expected:
                 raise Conflict()
-            if current == data:
+            if current == data and (not log or info.st_mtime_ns == log_mtime):
                 return
             # Replacing a file with ACLs or special bits could change its permissions.
             fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
@@ -233,7 +268,10 @@ def apply(source, selected, directories, versions, path, data):
             with os.fdopen(fd, 'wb') as stream:
                 stream.write(data)
                 stream.flush()
-                if expected is not None:
+                if log:
+                    os.fchmod(fd, 0o440)
+                    os.utime(fd, ns=(log_mtime,) * 2)
+                elif expected is not None:
                     os.fchown(fd, info.st_uid, info.st_gid)
                     os.fchmod(fd, stat.S_IMODE(info.st_mode))
                     # Copy only Samba metadata from the original, never from the draft.
@@ -272,7 +310,7 @@ def refresh(source_fd, target, selection, versions):
     fresh_dirs, fresh, files = scan(source_fd, selection)
     with open_directory(target, Path('.')) as root:
         local_dirs, local, _ = scan(root, selection, contents=False)
-    if local.keys() != versions.keys() or any(local[p][2] != versions[p][2] for p in local):
+    if local.keys() != versions.keys() or any(local[p].digest != versions[p].digest for p in local):
         raise PendingEdits()
 
     # All local operations run as the copy owner. Never follow a project link,
@@ -283,9 +321,11 @@ def refresh(source_fd, target, selection, versions):
                 os.mkdir(path.name, mode=0o750, dir_fd=parent)
                 local_dirs[path] = identity(os.stat(path.name, dir_fd=parent, follow_symlinks=False))
     for path, data in files.items():
-        if path not in local or local[path][2] != fresh[path][2]:
-            # Reuse the checked atomic replacement, with the working copy as destination.
-            apply(target, selection, local_dirs, local, path, data)
+        log_mtime = fresh[path].mtime_ns if selection.full and LOG.search(path.name) else None
+        if (path not in local or local[path].digest != fresh[path].digest
+                or (log_mtime is not None and local[path].mtime_ns != log_mtime)):
+            # Only refresh supplies a log timestamp, never a client request.
+            apply(target, selection, local_dirs, local, path, data, log_mtime=log_mtime)
     for path in versions.keys() - fresh.keys():
         with open_directory(target, path.parent, local_dirs[path.parent]) as parent:
             if version(*read_file(parent, path.name)) != local[path]:
@@ -348,7 +388,7 @@ def start():
     state, selection = access(json.loads(Path('/data/options.json').read_text()))
     if state == 'off':
         return state
-    writable = state in ('write-selected', 'write-all')
+    writable = state in ('write-selected', 'write-all', 'write-full')
     mounts = subprocess.check_output(['findmnt', '-rn', '--mountpoint', LIVE, '--submounts',
                                       '--output', 'VFS-OPTIONS'], text=True).splitlines()
     if len(mounts) != 1 or (writable and 'rw' not in mounts[0].split(',')):
@@ -362,6 +402,13 @@ def start():
     # Open only the live directory here. All scans use the unprivileged owner
     # through this descriptor. The parent stays root-only, including during refresh.
     source_fd = os.open(LIVE, os.O_DIRECTORY | os.O_NOFOLLOW)
+    if selection.full:
+        guide = FULL.parent / 'AGENTS.md'
+        guide.write_text(INSTRUCTIONS + WRITE_INSTRUCTIONS + (
+            '\nLog files are read-only snapshots. Refresh before reading them. Large logs show only '
+            'the last 4 MiB. Use Home Assistant History for state changes and system logs for '
+            'current Core messages when available. Never publish logs or credentials.\n'))
+        guide.chmod(0o644)
     os.chmod(FULL.parent, 0o750)
     os.setgroups([])
     credentials = owner.pw_uid, coder.pw_gid

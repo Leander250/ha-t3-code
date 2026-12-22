@@ -294,6 +294,35 @@ remote '
   ha-config apply /ha/config/configuration.yaml
 '
 docker exec "$supervisor" grep -qx applied /fixture/configuration.yaml
+docker exec "$supervisor" sh -ec '
+  echo original >/fixture/AGENTS.md
+  echo code >/fixture/test.py
+  echo first >/fixture/core.log
+  echo database >/fixture/core.db-wal
+'
+options '{"homeassistant_access_mode":"write-full"}'
+docker restart "$id" >/dev/null
+status write-full
+remote '
+  set -e
+  cd /ha/config
+  grep -q "ha-config refresh" /ha/AGENTS.md
+  grep -qx original AGENTS.md
+  grep -qx first core.log
+  test ! -w core.log
+  test ! -e core.db-wal
+  test ! -e .git
+  test ! -e nested/.storage
+  if ha-config apply core.log; then exit 1; fi
+  echo edited >test.py
+  ha-config apply test.py
+'
+docker exec "$supervisor" sh -ec '
+  grep -qx edited /fixture/test.py
+  echo second >/fixture/core.log
+'
+remote 'ha-config refresh && grep -qx second /ha/config/core.log'
+
 options '{"homeassistant_access_mode":"disabled","homeassistant_config_access":true,"homeassistant_directories":["nested"]}'
 docker restart "$id" >/dev/null
 status off

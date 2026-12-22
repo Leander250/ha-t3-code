@@ -7,10 +7,10 @@ configuration:
     description: Stoppt T3 nach drei erhöhten Messwerten im Abstand von fünf Sekunden. Kann Aufträge unterbrechen. Mindestens 512, null deaktiviert die Funktion. Neustart erforderlich.
   homeassistant_access_mode:
     name: Dateizugriff auf Home Assistant
-    description: Automatic behält bisherige Leserechte bei und ist bei Neuinstallationen aus. Für begrenzten Zugriff „Dateien und Ordner“ aufklappen. Write-all ignoriert diese Auswahl und umfasst auch lesbare Zugangsdaten. Vor Schreibfreigabe sichern. Zum Übernehmen die App neu starten.
+    description: Automatic behält bisherige Leserechte bei und ist bei Neuinstallationen aus. Für begrenzten Zugriff „Dateien und Ordner“ aufklappen. Write-all ignoriert diese Auswahl und umfasst auch lesbare Zugangsdaten. Write-full erlaubt auch Änderungen an Skripten und versteckten Dateien und zeigt schreibgeschützte Protokolle. Alle Agenten und SSH-Nutzer teilen die Rechte. Vor Schreibfreigabe sichern. Zum Übernehmen die App neu starten.
   homeassistant_selection:
     name: Dateien und Ordner
-    description: Wähle nur vorhandene Einträge. Ein fehlender Eintrag sperrt den Zugriff. Write-selected erfordert mindestens eine Auswahl. Bei write-all kann der Abschnitt geschlossen bleiben.
+    description: Wähle nur vorhandene Einträge. Ein fehlender Eintrag sperrt den Zugriff. Write-selected erfordert mindestens eine Auswahl. Bei write-all und write-full kann der Abschnitt geschlossen bleiben.
     fields:
       files:
         name: Konfigurationsdateien

@@ -7,10 +7,10 @@ configuration:
     description: Stop T3 after three high app memory readings five seconds apart. May interrupt jobs. Use 512 or more, or zero to disable. Restart to apply.
   homeassistant_access_mode:
     name: Home Assistant file access
-    description: Automatic preserves previous read settings and starts off on new installs. Expand Files and folders for limited access. Write-all ignores those choices and includes readable secrets. Back up before enabling writes. Restart the app to apply.
+    description: Automatic preserves previous read settings and starts off on new installs. Expand Files and folders for limited access. Write-all ignores those choices and includes readable secrets. Write-full also allows script and dotfile changes and shows read-only logs. All agents and SSH users share access. Back up before enabling writes. Restart the app to apply.
   homeassistant_selection:
     name: Files and folders
-    description: Select existing items only. A missing item blocks access. Write-selected requires at least one choice. Leave this section closed for write-all.
+    description: Select existing items only. A missing item blocks access. Write-selected requires at least one choice. Leave this section closed for write-all or write-full.
     fields:
       files:
         name: Configuration files

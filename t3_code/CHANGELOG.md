@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0b6
+
+- Choose [`write-full`](DOCS.md#home-assistant-file-access) to edit scripts, dotfiles and other project files. All agents and SSH users can access credentials and change executable code. Existing access modes keep their previous permissions.
+- Read file logs and rotated logs with `ha-config refresh`. The app shows the last 4 MiB per log, blocks log writes and skips databases and their sidecars.
+- Keep the original `AGENTS.md` in the expanded copy. The app supplies its instructions in `/ha/AGENTS.md`.
+
 ## 1.1.0b5
 
 - Preserve Samba's `user.DOSATTRIB` when applying edits to files saved through a Windows share. Other extended attributes and special permission bits still prevent replacement.
