@@ -1,4 +1,5 @@
 """Use only disposable directories, without a Docker daemon or Home Assistant."""
+import errno
 import importlib.util
 import json
 import os
@@ -372,6 +373,44 @@ class AccessTest(unittest.TestCase):
         self.assertEqual((self.copy / 'blueprints/example.yaml').read_bytes(), b'old')
         self.assertFalse((self.copy / 'blueprints/outside.yaml').exists())
 
+    def test_refresh_retries_one_atomic_live_replacement(self):
+        selection = ha.Selection(full=True)
+        _, versions = ha.snapshot(self.source, self.copy, selection, True)
+        original_open = os.open
+        replacements = 0
+
+        def replace_before_open(name, *args, **kwargs):
+            nonlocal replacements
+            if name == 'example.yaml' and not replacements:
+                replacements += 1
+                replacement = self.folder / 'replacement'
+                replacement.write_bytes(b'replaced')
+                replacement.replace(self.file)
+            return original_open(name, *args, **kwargs)
+
+        with patch.object(os, 'open', replace_before_open):
+            ha.refresh(self.source, self.copy, selection, versions)
+        self.assertEqual((self.copy / 'blueprints/example.yaml').read_bytes(), b'replaced')
+
+    def test_refresh_stops_on_repeated_replacement_or_copy_race(self):
+        selection = ha.Selection(full=True)
+        _, versions = ha.snapshot(self.source, self.copy, selection, True)
+        with patch.object(ha, 'scan', side_effect=ha.ReplacedFile) as scan:
+            with self.assertRaises(ha.ReplacedFile):
+                ha.refresh(self.source, self.copy, selection, versions)
+            self.assertEqual(scan.call_count, 2)
+        live = ha.scan(self.source, selection)
+        with patch.object(ha, 'scan', side_effect=[live, ha.ReplacedFile]) as scan:
+            with self.assertRaises(ha.ReplacedFile):
+                ha.refresh(self.source, self.copy, selection, versions)
+            self.assertEqual(scan.call_count, 2)
+
+    def test_refresh_diagnostics_redact_sensitive_or_unsafe_paths(self):
+        progress = ha.RefreshProgress()
+        for path in ('secrets.yaml', 'token.txt', '/ha-live/password', '../escape', 'x' * 255):
+            progress.at('write-copy', Path(path))
+            self.assertIn('path=[redacted] errno=n/a', progress.failure(ValueError('private')))
+
     def test_read_only_client_refreshes_but_cannot_apply(self):
         self.exercise_client(False)
 
@@ -389,11 +428,22 @@ class AccessTest(unittest.TestCase):
         (self.live / 'scripts.yaml').write_bytes(b'original')
         selection = ha.Selection(('blueprints',), frozenset({'scripts.yaml'}))
         state = ha.snapshot(self.source, self.copy, selection, writable)
+        log = self.copy.parent / 'service.log'
         with socket.socket(socket.AF_UNIX) as server:
             server.bind(address)
             server.listen()
             pid = os.fork()
             if pid == 0:
+                with log.open('wb') as output:
+                    os.dup2(output.fileno(), 2)
+                original_read = ha.read_file
+
+                def fail_read(parent, name, **kwargs):
+                    if name == 'bad\nname.yaml':
+                        raise OSError(errno.EIO, 'PRIVATE', '/ha-live/config/PRIVATE')
+                    return original_read(parent, name, **kwargs)
+
+                ha.read_file = fail_read
                 ha.serve(server, self.source, self.copy, selection, writable, (os.geteuid(), os.getegid()), *state)
                 os._exit(1)
             try:
@@ -402,6 +452,23 @@ class AccessTest(unittest.TestCase):
                     return subprocess.run([sys.executable, '-I', client, *args],
                                           capture_output=True, timeout=5)
                 working = self.copy / 'blueprints/example.yaml'
+                self.file.write_bytes(b'x' * (ha.MAX_FILE + 1))
+                error = run().stderr
+                self.assertIn(b'ValueError', error)
+                self.assertIn(b'operation=read-live', error)
+                self.assertIn(b'path=blueprints/example.yaml', error)
+                self.file.write_bytes(b'old')
+                bad = self.folder / 'bad\nname.yaml'
+                bad.touch()
+                error = run().stderr
+                self.assertIn(b'OSError', error)
+                self.assertIn(b'errno=5', error)
+                self.assertIn(b'path=blueprints/', error)
+                self.assertNotIn(b'PRIVATE', error)
+                self.assertNotIn(b'/ha-live', error)
+                self.assertEqual(len(error.splitlines()), 1)
+                self.assertIn(error, log.read_bytes())
+                bad.unlink()
                 self.file.write_bytes(b'new from HA')
                 (self.live / 'scripts.yaml').write_bytes(b'script from HA')
                 self.assertIn(b'Refreshed', run().stdout)

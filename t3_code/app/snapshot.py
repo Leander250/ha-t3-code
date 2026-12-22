@@ -105,6 +105,10 @@ class NotRegular(ValueError):
     pass
 
 
+class ReplacedFile(ValueError):
+    pass
+
+
 def read_file(parent, name, *, full_scan=False):
     info = os.stat(name, dir_fd=parent, follow_symlinks=False)
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
@@ -112,7 +116,7 @@ def read_file(parent, name, *, full_scan=False):
     fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
     with os.fdopen(fd, 'rb') as stream:
         if not os.path.samestat(info, os.fstat(fd)):
-            raise ValueError()
+            raise ReplacedFile()
         tail = full_scan and LOG.search(name)
         if full_scan:
             if info.st_size > MAX_FILE and not tail:
@@ -137,9 +141,36 @@ def version(data, info):
     return Version(identity(info), info.st_ctime_ns, hashlib.sha256(data).digest(), info.st_mtime_ns)
 
 
-def scan(source_fd, selection, *, contents=True):
+class RefreshProgress:
+    """Keep only the current step. Never report request data or exception text."""
+    operation = 'request'
+    path = Path('.')
+
+    def at(self, operation, path=Path('.')):
+        self.operation, self.path = operation, path
+
+    def failure(self, error):
+        path = self.path
+        if path.is_absolute() or '..' in path.parts:
+            label = '[redacted]'
+        else:
+            label = '/'.join(
+                part if re.fullmatch(r'[A-Za-z0-9_.-]{1,128}', part) and not EXCLUDED.search(part)
+                else '[redacted]' for part in path.parts
+            ) or '.'
+        number = getattr(error, 'errno', None)
+        if number is None and isinstance(error.__cause__, OSError):
+            number = error.__cause__.errno
+        return (f'Refresh failed. {type(error).__name__} operation={self.operation} '
+                f'path={label[:256]} errno={number if number is not None else "n/a"}')
+
+
+def scan(source_fd, selection, *, contents=True, progress=None):
     """Use the same file filters, size limits and directory checks on every scan."""
     directories, versions, files_by_path = {}, {}, {}
+    progress = progress or RefreshProgress()
+    side = 'live' if contents else 'copy'
+    progress.at('scan-' + side)
     remaining = 64 * 1024 * 1024
     entries = 10000
     # Read individual root files directly. Never recurse from the root for a
@@ -148,12 +179,14 @@ def scan(source_fd, selection, *, contents=True):
         directories[Path('.')] = identity(os.fstat(source_fd))
         entries -= len(selection.files)
         for name in selection.files:
+            progress.at('read-' + side, Path(name))
             data, info = read_file(source_fd, name)
             remaining -= len(data)
             if contents:
                 files_by_path[Path(name)] = data
             versions[Path(name)] = version(data, info)
     for folder in (selection.folders if selection else ('.',)):
+        progress.at('scan-' + side, Path(folder))
         try:
             info = os.stat(folder, dir_fd=source_fd, follow_symlinks=False)
         except FileNotFoundError as error:
@@ -161,31 +194,37 @@ def scan(source_fd, selection, *, contents=True):
         if not stat.S_ISDIR(info.st_mode):
             raise ValueError('Expected a directory without links')
         for root, dirs, files, parent in os.fwalk(folder, dir_fd=source_fd, follow_symlinks=False):
+            relative = Path(root)
+            progress.at('scan-' + side, relative)
             entries -= len(dirs) + len(files) + 1
             if not contents and not selection.full and Path(root) == Path(folder) and 'AGENTS.md' in files:
                 entries += 1  # The app adds this file after scanning the source.
             if entries < 0:
+                progress.at('entry-limit-' + side, relative)
                 raise ValueError()
             if selection.full:
                 dirs[:] = [d for d in dirs if permitted(d, selection)]
             else:
                 dirs[:] = [d for d in dirs if not d.startswith('.') and d != '__pycache__'
                            and not (selection and EXCLUDED.search(d))]
-            relative = Path(root)
             directories[relative] = identity(os.fstat(parent))
             for name in files:
                 if not permitted(name, selection):
                     continue
+                path = relative / name
+                progress.at('read-' + side, path)
                 try:
                     data, info = read_file(parent, name, full_scan=selection.full and contents)
                 except (PermissionError, FileNotFoundError, NotRegular):
                     continue
                 remaining -= len(data)
                 if remaining < 0:
+                    progress.at('size-limit-' + side, path)
                     raise ValueError()
                 if contents:
-                    files_by_path[relative / name] = data
-                versions[relative / name] = version(data, info)
+                    files_by_path[path] = data
+                versions[path] = version(data, info)
+            progress.at('scan-' + side, relative)
         if Path(folder) not in directories:
             raise ValueError()
     return directories, versions, files_by_path
@@ -305,11 +344,22 @@ class PendingEdits(Exception):
     pass
 
 
-def refresh(source_fd, target, selection, versions):
+def refresh(source_fd, target, selection, versions, *, progress=None):
     """Preflight the whole copy before overwriting anything. Keep project paths open."""
-    fresh_dirs, fresh, files = scan(source_fd, selection)
+    progress = progress or RefreshProgress()
+    # An atomic save can race stat/open. Retry only the read-only live scan,
+    # never a working-copy check or an operation that may already have written.
+    for attempt in range(2):
+        try:
+            fresh_dirs, fresh, files = scan(source_fd, selection, progress=progress)
+            break
+        except ReplacedFile:
+            if attempt:
+                raise
+    progress.at('open-copy')
     with open_directory(target, Path('.')) as root:
-        local_dirs, local, _ = scan(root, selection, contents=False)
+        local_dirs, local, _ = scan(root, selection, contents=False, progress=progress)
+    progress.at('check-copy')
     if local.keys() != versions.keys() or any(local[p].digest != versions[p].digest for p in local):
         raise PendingEdits()
 
@@ -317,6 +367,7 @@ def refresh(source_fd, target, selection, versions):
     # even if it appeared after the preflight. Parents precede children in fwalk.
     for path in fresh_dirs:
         if path not in local_dirs:
+            progress.at('mkdir-copy', path)
             with open_directory(target, path.parent, local_dirs[path.parent]) as parent:
                 os.mkdir(path.name, mode=0o750, dir_fd=parent)
                 local_dirs[path] = identity(os.stat(path.name, dir_fd=parent, follow_symlinks=False))
@@ -325,8 +376,10 @@ def refresh(source_fd, target, selection, versions):
         if (path not in local or local[path].digest != fresh[path].digest
                 or (log_mtime is not None and local[path].mtime_ns != log_mtime)):
             # Only refresh supplies a log timestamp, never a client request.
+            progress.at('write-copy', path)
             apply(target, selection, local_dirs, local, path, data, log_mtime=log_mtime)
     for path in versions.keys() - fresh.keys():
+        progress.at('remove-copy', path)
         with open_directory(target, path.parent, local_dirs[path.parent]) as parent:
             if version(*read_file(parent, path.name)) != local[path]:
                 raise PendingEdits()
@@ -354,14 +407,17 @@ def serve(server, source_fd, target, selection, writable, credentials, directori
         with client:
             client.settimeout(5)
             action = None
+            progress = RefreshProgress()
             try:
                 with client.makefile('rb') as stream:
                     request = json.loads(stream.readline(8192))
                     action = request['action']
                     data = stream.read(MAX_FILE + 1)
                 if action == 'refresh' and not data:
+                    progress.at('switch-owner')
                     with as_owner(credentials):
-                        directories, versions = refresh(source_fd, target, selection, versions)
+                        directories, versions = refresh(source_fd, target, selection, versions, progress=progress)
+                        progress.at('restore-owner')
                     reply = b'Refreshed'
                 elif action == 'verify' and selection.full and writable:
                     path = Path(request['path']).relative_to(target)
@@ -385,9 +441,13 @@ def serve(server, source_fd, target, selection, writable, credentials, directori
                 reply = b'Refresh stopped. Preserve unapplied changes before refreshing.'
             except (Conflict, FileExistsError, FileNotFoundError):
                 reply = b'Conflict: a file changed or already exists. Review before retrying.'
-            except (OSError, ValueError, TypeError, KeyError, RecursionError):
-                reply = b'Refresh failed. Check selected files, folders and size.' if action == 'refresh' else (
-                    b'Apply failed. Check path, file type, permissions and size.')
+            except (OSError, ValueError, TypeError, KeyError, RecursionError) as error:
+                if action == 'refresh':
+                    message = progress.failure(error)
+                    print(message, file=sys.stderr, flush=True)
+                    reply = message.encode()
+                else:
+                    reply = b'Apply failed. Check path, file type, permissions and size.'
             try:
                 client.sendall(reply)
             except OSError:
