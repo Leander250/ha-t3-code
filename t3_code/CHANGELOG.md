@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0b8
+
+- Retry the live scan once if a file is replaced between inspection and opening. When refresh fails, the CLI and app log now report the exception type, operation, sanitized relative path and OS error number when available.
+- Stage tracked files in subdirectories with `git add -- FILE`. Existing projects using the original wildcard rule upgrade automatically. New files remain ignored by default.
+
 ## 1.1.0b7
 
 - Bundle T3 Code 0.1.17 on amd64 and arm64.
