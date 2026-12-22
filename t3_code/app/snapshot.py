@@ -479,7 +479,9 @@ def start():
             'the last 4 MiB. Use Home Assistant History for state changes and system logs for '
             'current Core messages when available. Never publish logs or credentials.\n'
             'If Git is attached, check status and fetch before editing. Stop on divergence or '
-            'unexpected changes. Apply and verify each file before staging it. Review the staged '
+            'unexpected changes. Apply and verify each file before staging it. Use '
+            '`git add -- FILE` for tracked files. New files are ignored by default. Use '
+            '`git add -f -- FILE` only for an individually reviewed new file. Review the staged '
             'diff. Never bypass the commit check or pull changes over live edits.\n'))
         guide.chmod(0o644)
     os.chmod(FULL.parent, 0o750)

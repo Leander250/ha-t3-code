@@ -333,7 +333,9 @@ coder '
   git config --global url.file:///data/home/upstream.insteadOf https://example.invalid/ha.git
   git init -q -b master seed
   echo applied >seed/configuration.yaml
-  git -C seed add configuration.yaml
+  mkdir seed/nested
+  echo resolved >seed/nested/example.yaml
+  git -C seed add configuration.yaml nested/example.yaml
   git -C seed commit -qm fixture
   git clone -q --bare seed upstream
 '
@@ -353,12 +355,32 @@ remote '
   git add configuration.yaml
   if git commit -m premature; then exit 1; fi
   ha-config apply configuration.yaml
+  echo tracked >nested/example.yaml
+  ha-config apply nested/example.yaml
+  git add -- nested/example.yaml
+  git add -A
+  test "$(git diff --cached --name-only)" = "$(printf "configuration.yaml\nnested/example.yaml")"
+  echo reviewed >nested/test.py
+  ha-config apply nested/test.py
+  if git add -- nested/test.py 2>/dev/null; then exit 1; fi
+  git add -f -- nested/test.py
   git commit -m verified
   test "$(git log -1 --format=%s)" = verified
+  # Simulate the persistent exclude file from 1.1.0b7.
+  printf "*\n" >"$(git rev-parse --git-path info/exclude)"
 '
 docker restart "$id" >/dev/null
 status write-full
 remote 'cd /ha/config && grep -qx project .idea/vcs.xml && test "$(git log -1 --format=%s)" = verified && test -z "$(git status --porcelain)"'
+remote '
+  set -e
+  cd /ha/config
+  git add -- nested/example.yaml
+  git check-ignore -q nested/secrets.yaml
+  git check-ignore -q core.log
+  git add -A
+  git diff --cached --quiet
+'
 docker exec "$supervisor" sh -ec 'test "$(git -C /fixture log -1 --format=%s)" = fixture && echo applied >/fixture/configuration.yaml'
 
 options '{"homeassistant_access_mode":"disabled","homeassistant_config_access":true,"homeassistant_directories":["nested"]}'

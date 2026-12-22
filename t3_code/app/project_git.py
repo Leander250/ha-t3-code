@@ -10,6 +10,10 @@ import sys
 import tempfile
 from urllib.parse import urlsplit
 
+# Ignore new files by default, but let Git descend to tracked paths. Ignoring
+# the parent directory makes even an explicit add of a tracked child fail.
+EXCLUDE = '*\n!*/\n'
+
 
 def git(*args, cwd=None, data=None):
     return subprocess.run(['git', *args], cwd=cwd, input=data, capture_output=True,
@@ -57,9 +61,8 @@ def attach(target, cache, url, branch):
             git('read-tree', 'HEAD', cwd=work)
             git('config', 'core.filemode', 'false', cwd=work)
             git('config', 'pull.ff', 'only', cwd=work)
-            # Never offer untracked secrets or logs to a bulk stage operation.
             repo = Path(work) / '.git'
-            (repo / 'info/exclude').write_text('*\n')
+            (repo / 'info/exclude').write_text(EXCLUDE)
             hook = repo / 'hooks/pre-commit'
             hook.write_text('#!/bin/sh\nexec /usr/bin/python3 -I /opt/app/project_git.py check\n')
             hook.chmod(0o700)
@@ -67,6 +70,12 @@ def attach(target, cache, url, branch):
     else:
         if git('config', '--file', str(directory / 'config'), '--get', 'remote.origin.url').decode().strip() != url:
             raise ValueError()
+        # Upgrade only the original app-generated rule. Preserve custom rules.
+        exclude = directory / 'info/exclude'
+        if exclude.is_file() and not exclude.is_symlink() and exclude.stat().st_size == 2:
+            if exclude.read_bytes() == b'*\n':
+                with exclude.open('a') as rules:
+                    rules.write('!*/\n')
         try:
             git('--git-dir', str(directory), 'fetch', '--no-tags', 'origin')
         except (subprocess.SubprocessError, OSError):

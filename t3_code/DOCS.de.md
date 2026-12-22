@@ -57,7 +57,7 @@ Für Sensoren und dauerhafte Meldungen kannst du das [optionale Paket](../exampl
 
 Aktiviere mit `write-full` die Option **Git für das Home-Assistant-Projekt** und starte die App neu. Melde dich vorher als T3-Benutzer an, für GitHub bei Bedarf mit `gh auth login` und `gh auth setup-git`. Öffne `/ha/config`. Die App erkennt Branch und HTTPS-Adresse von `origin`, entfernt eingebettete Zugangsdaten und lädt den Verlauf separat. Alle versionierten Dateien müssen in der Kopie vorhanden sein. Beim Neustart ruft die App den aktuellen Stand mit `git fetch` ab. Git-Daten und IntelliJ-Einstellungen bleiben unter `/data/home/.ha-git` für alle Benutzer lesbar, auch nach dem Deaktivieren.
 
-Prüfe vor Änderungen `git status` und `git fetch`. Führe erst `ha-config refresh`, dann nach jeder Änderung `ha-config apply DATEI` aus. Ein lokaler Hook prüft beim Commit die Inhalte gegen den Live-Stand. Neue Dateien werden standardmäßig ignoriert. Prüfe jede neue Datei vor `git add -f -- DATEI`. Ein Push aktualisiert den Branch im ursprünglichen Repository nicht. Stimme automatische Backups vorher ab. [Details](DOCS.md#native-git-in-the-home-assistant-project)
+Prüfe vor Änderungen `git status` und `git fetch`. Führe erst `ha-config refresh`, dann nach jeder Änderung `ha-config apply DATEI` aus. Ein lokaler Hook prüft beim Commit die Inhalte gegen den Live-Stand. Verwende für bereits versionierte Dateien auch in Unterordnern `git add -- DATEI`. Neue Dateien werden standardmäßig ignoriert. Prüfe jede neue Datei vor `git add -f -- DATEI`. Ein Push aktualisiert den Branch im ursprünglichen Repository nicht. Stimme automatische Backups vorher ab. [Details](DOCS.md#native-git-in-the-home-assistant-project)
 
 ## Optionaler Zugriff
 
