@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0b7
+
+- Bundle T3 Code 0.1.17 on amd64 and arm64.
+- Enable [native Git](DOCS.md#native-git-in-the-home-assistant-project) with `write-full` to open `/ha/config` in T3 or a remote IDE. The app detects the live branch and HTTPS origin, strips embedded credentials and uses a separate persistent Git directory.
+- Keep IntelliJ metadata local to the app. A pre-commit hook checks staged file contents against the verified Home Assistant snapshot.
+
 ## 1.1.0b6
 
 - Choose [`write-full`](DOCS.md#home-assistant-file-access) to edit scripts, dotfiles and other project files. All agents and SSH users can access credentials and change executable code. Existing access modes keep their previous permissions.

@@ -8,6 +8,9 @@ configuration:
   homeassistant_access_mode:
     name: Dateizugriff auf Home Assistant
     description: Automatic behält bisherige Leserechte bei und ist bei Neuinstallationen aus. Für begrenzten Zugriff „Dateien und Ordner“ aufklappen. Write-all ignoriert diese Auswahl und umfasst auch lesbare Zugangsdaten. Write-full erlaubt auch Änderungen an Skripten und versteckten Dateien und zeigt schreibgeschützte Protokolle. Alle Agenten und SSH-Nutzer teilen die Rechte. Vor Schreibfreigabe sichern. Zum Übernehmen die App neu starten.
+  homeassistant_git:
+    name: Git für das Home-Assistant-Projekt
+    description: Nur mit write-full. Lädt den aktuellen Branch über die HTTPS-Adresse von origin mit den Anmeldedaten des T3-Benutzers. Alle Agenten und SSH-Nutzer können den Verlauf lesen. Die separaten Git-Daten bleiben nach dem Deaktivieren erhalten. Neustart erforderlich.
   homeassistant_selection:
     name: Dateien und Ordner
     description: Wähle nur vorhandene Einträge. Ein fehlender Eintrag sperrt den Zugriff. Write-selected erfordert mindestens eine Auswahl. Bei write-all und write-full kann der Abschnitt geschlossen bleiben.

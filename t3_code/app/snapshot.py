@@ -23,7 +23,7 @@ EXCLUDED = re.compile(r'secret|password|credential|token|private[_-]?key', re.I)
 DATABASE = re.compile(r'\.(?:db[0-9]*|sqlite[0-9]*|s[23]db)(?:$|[-.])', re.I)
 SQLITE_HEADER = b'SQLite format 3\x00'
 LOG = re.compile(r'(?:\.log(?:$|[.-])|^OZW_Log\.txt$)', re.I)
-PRIVATE = {'.git', '.storage', '.ssh', '.cloud', '.ha_run.lock', '.ha_version', '__pycache__'}
+PRIVATE = {'.git', '.idea', '.storage', '.ssh', '.cloud', '.ha_run.lock', '.ha_version', '__pycache__'}
 EXTENSIONS = {'.yaml', '.yml', '.json', '.jinja', '.jinja2', '.j2', '.md'}
 ROOT_FILES = {'configuration.yaml', 'automations.yaml', 'scripts.yaml', 'scenes.yaml',
               'groups.yaml', 'customize.yaml'}
@@ -212,7 +212,7 @@ def snapshot(source_fd, target, selection, writable):
 @contextmanager
 def open_directory(source, path, expected=None):
     # Pin each component. A symlink or replacement since startup invalidates the grant.
-    fd = os.open(source, os.O_DIRECTORY | os.O_NOFOLLOW)
+    fd = os.dup(source) if isinstance(source, int) else os.open(source, os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         for component in path.parts:
             child = os.open(component, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=fd)
@@ -363,6 +363,16 @@ def serve(server, source_fd, target, selection, writable, credentials, directori
                     with as_owner(credentials):
                         directories, versions = refresh(source_fd, target, selection, versions)
                     reply = b'Refreshed'
+                elif action == 'verify' and selection.full and writable:
+                    path = Path(request['path']).relative_to(target)
+                    if (len(data) != request['size'] or path not in versions
+                            or len(data) > MAX_FILE or LOG.search(path.name)):
+                        raise ValueError()
+                    with as_owner(credentials), open_directory(source_fd, path.parent, directories[path.parent]) as parent:
+                        current, info = read_file(parent, path.name)
+                        if version(current, info) != versions[path] or current != data:
+                            raise Conflict()
+                    reply = b'Verified'
                 elif action == 'apply' and writable:
                     if len(data) != request['size']:
                         raise ValueError()
@@ -407,7 +417,10 @@ def start():
         guide.write_text(INSTRUCTIONS + WRITE_INSTRUCTIONS + (
             '\nLog files are read-only snapshots. Refresh before reading them. Large logs show only '
             'the last 4 MiB. Use Home Assistant History for state changes and system logs for '
-            'current Core messages when available. Never publish logs or credentials.\n'))
+            'current Core messages when available. Never publish logs or credentials.\n'
+            'If Git is attached, check status and fetch before editing. Stop on divergence or '
+            'unexpected changes. Apply and verify each file before staging it. Review the staged '
+            'diff. Never bypass the commit check or pull changes over live edits.\n'))
         guide.chmod(0o644)
     os.chmod(FULL.parent, 0o750)
     os.setgroups([])

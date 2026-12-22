@@ -323,6 +323,44 @@ docker exec "$supervisor" sh -ec '
 '
 remote 'ha-config refresh && grep -qx second /ha/config/core.log'
 
+# A synthetic HTTPS origin resolves to a disposable, offline bare repository.
+docker exec "$supervisor" git -C /fixture remote add origin https://unused:dummy@example.invalid/ha.git
+coder '
+  export HOME=/data/home
+  cd "$HOME"
+  git config --global user.name Test
+  git config --global user.email test@example.invalid
+  git config --global url.file:///data/home/upstream.insteadOf https://example.invalid/ha.git
+  git init -q -b master seed
+  echo applied >seed/configuration.yaml
+  git -C seed add configuration.yaml
+  git -C seed commit -qm fixture
+  git clone -q --bare seed upstream
+'
+options '{"homeassistant_access_mode":"write-full","homeassistant_git":true}'
+docker restart "$id" >/dev/null
+status write-full
+remote '
+  set -e
+  cd /ha/config
+  test "$(git rev-parse --show-toplevel)" = /ha/config
+  test "$(git remote get-url origin)" = file:///data/home/upstream
+  test -z "$(git status --porcelain)"
+  test -d .idea
+  echo project >.idea/vcs.xml
+  ha-config refresh
+  echo committed >configuration.yaml
+  git add configuration.yaml
+  if git commit -m premature; then exit 1; fi
+  ha-config apply configuration.yaml
+  git commit -m verified
+  test "$(git log -1 --format=%s)" = verified
+'
+docker restart "$id" >/dev/null
+status write-full
+remote 'cd /ha/config && grep -qx project .idea/vcs.xml && test "$(git log -1 --format=%s)" = verified && test -z "$(git status --porcelain)"'
+docker exec "$supervisor" sh -ec 'test "$(git -C /fixture log -1 --format=%s)" = fixture && echo applied >/fixture/configuration.yaml'
+
 options '{"homeassistant_access_mode":"disabled","homeassistant_config_access":true,"homeassistant_directories":["nested"]}'
 docker restart "$id" >/dev/null
 status off

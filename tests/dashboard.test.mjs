@@ -185,8 +185,10 @@ test('file access warnings distinguish selected and all-folder writes and clear 
     const notice = elements['ha-config'];
     for (const [mode, path] of [['write-selected', '/run/ha-selected'], ['write-all', '/ha/config'], ['write-full', '/ha/config']]) {
       data.haConfig = mode;
+      data.haGit = 'ready';
       await poll();
       assert.equal(notice.dataset.warning, true);
+      assert.equal(notice.textContent.includes('Git'), mode === 'write-full');
       assert.ok(notice.textContent.includes(path));
       if (mode === 'write-full') assert.match(notice.textContent, language === 'de' ? /Protokolle/ : /read-only logs/);
       if (mode !== 'write-selected') {

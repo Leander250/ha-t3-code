@@ -42,6 +42,14 @@ if [ -f /data/options.json ]; then
     fi
 fi
 echo "Home Assistant configuration access: $ha_config"
+ha_git=off
+if [ "$ha_config" = write-full ] && jq -e '.homeassistant_git == true' /data/options.json >/dev/null; then
+    if ! ha_git=$(env -i HOME=/data/home PATH=/usr/bin:/bin LANG=C.UTF-8 GIT_TERMINAL_PROMPT=0 \
+        timeout 65 python3 -I /opt/app/project_git.py); then
+        ha_git=unavailable
+    fi
+    echo "Home Assistant Git: $ha_git"
+fi
 
 # Start OpenSSH with a clean environment before dropping privileges for T3.
 if ! ssh_info=$(env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin /bin/sh /opt/app/ssh.sh); then
@@ -53,6 +61,6 @@ exec setpriv --reuid=coder --regid=coder --clear-groups --no-new-privs \
     env -i HOME=/data/home USER=coder LOGNAME=coder SHELL=/bin/bash LANG=C.UTF-8 \
     PATH=/data/home/.local/bin:/usr/local/bin:/usr/bin:/bin \
     T3CODE_HOME=/data/home/.t3 T3CODE_HOST=127.0.0.1 T3CODE_LAN=false T3CODE_PORT=3773 \
-    T3CODE_CLOUDFLARED_PATH=/usr/local/bin/cloudflared HA_CONFIG_ACCESS="$ha_config" SSH_INFO="$ssh_info" \
+    T3CODE_CLOUDFLARED_PATH=/usr/local/bin/cloudflared HA_CONFIG_ACCESS="$ha_config" HA_GIT="$ha_git" SSH_INFO="$ssh_info" \
     T3_CPU_CORES="$cpu" T3_MEMORY_STOP="$memory" METRICS_DIGEST="$metrics_key" \
     /usr/local/bin/node /opt/app/server.mjs

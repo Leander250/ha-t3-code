@@ -53,6 +53,12 @@ Bei einem bestehenden Paket kannst du die Sensoren für offene Threads und anony
 
 Für Sensoren und dauerhafte Meldungen kannst du das [optionale Paket](../examples/t3_code.yaml) einrichten. Erzeuge mit `openssl rand -hex 32` einen eigenen Schlüssel und hinterlege ihn in der App sowie als `t3_metrics_key` in der Datei `secrets.yaml` von Home Assistant. Starte die App neu. Passe den Hostnamen im Paket an (für die Test-App `local-t3-code-test`), prüfe die Konfiguration und starte Home Assistant nach Einbindung des Pakets neu. Port 8099 muss intern bleiben. [Ausführliche Anleitung](DOCS.md#optional-home-assistant-monitoring)
 
+## Git im Home-Assistant-Projekt
+
+Aktiviere mit `write-full` die Option **Git für das Home-Assistant-Projekt** und starte die App neu. Melde dich vorher als T3-Benutzer an, für GitHub bei Bedarf mit `gh auth login` und `gh auth setup-git`. Öffne `/ha/config`. Die App erkennt Branch und HTTPS-Adresse von `origin`, entfernt eingebettete Zugangsdaten und lädt den Verlauf separat. Alle versionierten Dateien müssen in der Kopie vorhanden sein. Beim Neustart ruft die App den aktuellen Stand mit `git fetch` ab. Git-Daten und IntelliJ-Einstellungen bleiben unter `/data/home/.ha-git` für alle Benutzer lesbar, auch nach dem Deaktivieren.
+
+Prüfe vor Änderungen `git status` und `git fetch`. Führe erst `ha-config refresh`, dann nach jeder Änderung `ha-config apply DATEI` aus. Ein lokaler Hook prüft beim Commit die Inhalte gegen den Live-Stand. Neue Dateien werden standardmäßig ignoriert. Prüfe jede neue Datei vor `git add -f -- DATEI`. Ein Push aktualisiert den Branch im ursprünglichen Repository nicht. Stimme automatische Backups vorher ab. [Details](DOCS.md#native-git-in-the-home-assistant-project)
+
 ## Optionaler Zugriff
 
 **Dateizugriff auf Home Assistant** ist bei Neuinstallationen aus. Beim Update übernimmt `automatic` bisherige Leseoptionen. Der vollständige Lesezugriff zeigt eine gefilterte Kopie, die sich bei Bedarf aktualisieren lässt. Supervisor bindet den Live-Ordner immer beschreibbar ein. Nur root kann ihn direkt öffnen. Im Lesemodus erlaubt der Dateidienst nur die Aktualisierung der Kopie. Lass den Schutzmodus aktiviert.

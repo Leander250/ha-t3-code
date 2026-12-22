@@ -119,13 +119,23 @@ The host key persists under `/data/ssh`. To revoke a key, remove it in HA and re
 | `write-all` | Saved for reuse, ignored in this mode | `/ha/config`, including all supported readable files |
 | `write-full` | Saved for reuse, ignored in this mode | `/ha/config`, with scripts, dotfiles and read-only log snapshots |
 
-**Use write-full only with trusted agents and SSH users.** Everyone with access can read plaintext credentials and change executable code. This mode copies readable regular files without an extension allowlist. It skips files over 4 MiB, database names and sidecars, SQLite databases identified by their header, links, special files, `.git`, `.storage`, `.cloud`, `.ssh`, Python bytecode cache directories and HA version and lock files. It does not create a Git checkout. The original `AGENTS.md` stays in the copy. Read the additional instructions in `/ha/AGENTS.md` if your agent does not load parent instructions.
+**Use write-full only with trusted agents and SSH users.** Everyone with access can read plaintext credentials and change executable code. This mode copies readable regular files without an extension allowlist. It skips files over 4 MiB, database names and sidecars, SQLite databases identified by their header, links, special files, `.git`, `.storage`, `.cloud`, `.ssh`, Python bytecode cache directories and HA version and lock files. Enable the separate Git option below for repository detection. The original `AGENTS.md` stays in the copy. Read the additional instructions in `/ha/AGENTS.md` if your agent does not load parent instructions.
 
 Run `ha-config refresh` for current file logs. The copy includes the last 4 MiB of each `.log` file, rotations such as `.log.1` and `.log.old`, and `OZW_Log.txt`. The service rejects log writes. Check timestamps. On Home Assistant OS use **Settings → System → Logs** for current Core messages and **History** for light and motion changes. Avoid sharing logs containing secrets.
 
 **Upgrading with saved folder lists.** Earlier selections can still appear as **Previous common folders** or **Previous custom folders**. They count alongside the new choices. Move those entries into **Files and folders** and clear the previous lists before using `write-all` or `write-full`. This keeps configurations that were previously blocked from gaining access during an upgrade.
 
 **Every agent and SSH user shares these permissions.** SFTP edits affect the working copy. A write grant can change HA behavior, including what automations execute. The all-folder modes can expose secrets. Selective access excludes `secrets.yaml`, hidden paths such as `.storage` and common secret filenames. Inline credentials and personal information may still be present. Only allow trusted projects and users.
+
+### Native Git in the Home Assistant project
+
+Choose `write-full`, enable **Git for the Home Assistant project** and restart the app. This option starts off. Sign in as the T3 user first. For GitHub, run `gh auth login` and `gh auth setup-git` if needed. Set your commit name and email with Git. Check the dashboard and reopen `/ha/config`. Leave automatic pulls off.
+
+The live configuration must have a regular `.git` directory, a named branch, an HTTPS `origin` and all tracked files available in the snapshot. The app removes credentials from the URL, clones the remote branch without checking out files, then attaches its own index to the snapshot. It never imports live hooks, credentials, local commits or the live index. Later starts fetch without merging. If the remote is unavailable, an existing local repository can still be used. Git data and IntelliJ settings persist under `/data/home/.ha-git` even after access is disabled. Everyone with workspace access can read that history.
+
+Check `git status` and `git fetch` before editing. Stop on divergence or unexpected differences. Run `ha-config refresh`, edit, run `ha-config apply FILE` for each change and review the staged diff. Use ordinary Git to commit and push. A local pre-commit hook rejects staged contents that differ from the live version. A user can bypass this hook. New files are ignored by default. Only use `git add -f -- FILE` for individually reviewed new files. Never commit credentials or logs.
+
+Pushing leaves the original checkout's branch and index unchanged. Coordinate other pushers such as nightly backups before pushing. Avoid checkout, pull and reset operations that would overwrite the snapshot. IntelliJ's `.idea` directory is excluded from live file access.
 
 ### How agents refresh and apply files
 

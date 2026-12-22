@@ -27,16 +27,17 @@ parser = argparse.ArgumentParser(description=__doc__)
 commands = parser.add_subparsers(dest='action', required=True)
 commands.add_parser('refresh', help='Update the configured working copy before editing.')
 commands.add_parser('apply', help='Apply one reviewed file to HA.').add_argument('file', type=Path)
+commands.add_parser('verify', help='Compare stdin with a live snapshot file.').add_argument('file', type=Path)
 args = parser.parse_args()
 try:
     request = {'action': args.action}
     data = b''
     expected = 'Refreshed'
-    if args.action == 'apply':
+    if args.action in ('apply', 'verify'):
         path = args.file.absolute()
-        data = read_local(path)
+        data = read_local(path) if args.action == 'apply' else sys.stdin.buffer.read(4 * 1024 * 1024 + 1)
         request.update(path=str(path), size=len(data))
-        expected = 'Applied and verified'
+        expected = 'Applied and verified' if args.action == 'apply' else 'Verified'
     with socket.socket(socket.AF_UNIX) as client:
         client.settimeout(60)
         client.connect('/run/ha-config.sock')

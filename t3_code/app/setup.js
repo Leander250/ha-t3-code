@@ -150,6 +150,14 @@ async function render(request) {
     'unavailable': 'Access is blocked. Check the mode, selected files and folders, and app log.',
   };
   el('ha-config').textContent = translate(access[haConfig] ?? access.off);
+  const gitStatus = {
+    ready: 'Git is ready in /ha/config. Use ha-config apply before committing.',
+    offline: 'Git is using saved history. Fetch before committing.',
+    unavailable: 'Git setup failed. Check the live branch, HTTPS origin, sign-in and tracked files.',
+  };
+  if (haConfig === 'write-full' && gitStatus[data.haGit]) {
+    el('ha-config').textContent += ' ' + translate(gitStatus[data.haGit]);
+  }
   el('ha-config').dataset.warning = ['write-selected', 'write-all', 'write-full', 'unavailable'].includes(haConfig);
   el('versions').textContent = 'App ' + versions.app + ' · ' + translate('Active T3') + ' ' + versions.t3 + ' · ' + translate('Bundled') + ' ' + versions.bundled;
   // Allowlist public fields. Never serialize the status payload or sign-in challenge.
