@@ -13,6 +13,13 @@ from urllib.parse import urlsplit
 # Ignore new files by default, but let Git descend to tracked paths. Ignoring
 # the parent directory makes even an explicit add of a tracked child fail.
 EXCLUDE = '*\n!*/\n'
+# Name the failing step in the app log. Never log paths, URLs or Git output.
+step = 'read-live'
+
+
+def at(name):
+    global step
+    step = name
 
 
 def git(*args, cwd=None, data=None):
@@ -56,6 +63,7 @@ def attach(target, cache, url, branch):
     cache.mkdir(mode=0o700, parents=True, exist_ok=True)
     state = 'ready'
     if not directory.exists():
+        at('clone')
         with tempfile.TemporaryDirectory(dir=cache) as work:
             git('clone', '--no-checkout', '--single-branch', '--branch', branch, '--', url, work)
             git('read-tree', 'HEAD', cwd=work)
@@ -68,6 +76,7 @@ def attach(target, cache, url, branch):
             hook.chmod(0o700)
             repo.rename(directory)
     else:
+        at('check-repository')
         if git('config', '--file', str(directory / 'config'), '--get', 'remote.origin.url').decode().strip() != url:
             raise ValueError()
         # Upgrade only the original app-generated rule. Preserve custom rules.
@@ -76,6 +85,7 @@ def attach(target, cache, url, branch):
             if exclude.read_bytes() == b'*\n':
                 with exclude.open('a') as rules:
                     rules.write('!*/\n')
+        at('fetch')
         try:
             git('--git-dir', str(directory), 'fetch', '--no-tags', 'origin')
         except (subprocess.SubprocessError, OSError):
@@ -83,15 +93,18 @@ def attach(target, cache, url, branch):
 
     # Keep IntelliJ's remote settings across snapshot rebuilds. They must never
     # overwrite the separate mappings on a developer's Samba workstation.
+    at('prepare-ide')
     idea = cache / (key + '-idea')
     idea.mkdir(mode=0o700, exist_ok=True)
     if idea.is_symlink() or not idea.is_dir():
         raise ValueError()
     # A missing tracked path would look like a deletion in the IDE.
+    at('check-tracked')
     args = ['--git-dir', str(directory), '--work-tree', str(target)]
     tracked = git(*args, 'ls-files', '-z').split(b'\0')[:-1]
     if any(not (target / os.fsdecode(name)).is_file() for name in tracked):
         raise ValueError()
+    at('attach')
     (target / '.idea').symlink_to(idea, target_is_directory=True)
     with (target / '.git').open('x') as marker:
         marker.write(f'gitdir: {directory}\n')
@@ -128,7 +141,9 @@ if __name__ == '__main__':
             check()
         else:
             print(start())
-    except (OSError, ValueError, subprocess.SubprocessError):
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
         if sys.argv[1:] == ['check']:
             sys.exit('Commit blocked. Run ha-config apply first and stage only verified files.')
+        print(f'Git setup error. {type(error).__name__} step={step} '
+              f'errno={getattr(error, "errno", None)} exit={getattr(error, "returncode", None)}', file=sys.stderr)
         sys.exit('Git setup failed. Check the branch, HTTPS origin, sign-in and tracked files.')

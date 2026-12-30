@@ -105,6 +105,33 @@ class AccessTest(unittest.TestCase):
         finally:
             ha.MAX_ENTRIES = original
 
+    def test_startup_scan_retries_a_replaced_file_once(self):
+        full = ha.Selection(full=True)
+        (self.live / 'state.yaml').write_bytes(b'live')
+        original = ha.read_file
+        for failures in (1, 2):
+            with self.subTest(failures=failures):
+                left = [failures]
+
+                def replaced(*args, **kwargs):
+                    if left[0]:
+                        left[0] -= 1
+                        raise ha.ReplacedFile()
+                    return original(*args, **kwargs)
+
+                progress = ha.RefreshProgress()
+                target = self.copy / str(failures)
+                target.mkdir()
+                with patch.object(ha, 'read_file', replaced):
+                    if failures == 1:
+                        ha.snapshot(self.source, target, full, True, progress)
+                        self.assertEqual((target / 'state.yaml').read_bytes(), b'live')
+                    else:
+                        with self.assertRaises(ha.ReplacedFile) as raised:
+                            ha.snapshot(self.source, target, full, True, progress)
+                        self.assertIn('Startup failed. ReplacedFile operation=read-live path=state.yaml',
+                                      progress.failure(raised.exception, 'Startup'))
+
     def test_full_logs_refresh_rotate_and_never_apply(self):
         full = ha.Selection(full=True)
         path = Path('blueprints/home-assistant.log')

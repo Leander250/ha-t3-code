@@ -154,7 +154,7 @@ class RefreshProgress:
     def at(self, operation, path=Path('.')):
         self.operation, self.path = operation, path
 
-    def failure(self, error):
+    def failure(self, error, action='Refresh'):
         path = self.path
         if path.is_absolute() or '..' in path.parts:
             label = '[redacted]'
@@ -166,7 +166,7 @@ class RefreshProgress:
         number = getattr(error, 'errno', None)
         if number is None and isinstance(error.__cause__, OSError):
             number = error.__cause__.errno
-        return (f'Refresh failed. {type(error).__name__} operation={self.operation} '
+        return (f'{action} failed. {type(error).__name__} operation={self.operation} '
                 f'path={label[:256]} errno={number if number is not None else "n/a"}')
 
 
@@ -236,8 +236,19 @@ def scan(source_fd, selection, *, contents=True, progress=None):
     return directories, versions, files_by_path
 
 
-def snapshot(source_fd, target, selection, writable):
-    directories, versions, files = scan(source_fd, selection)
+def scan_live(source_fd, selection, progress):
+    # An atomic save can race stat/open. Retry only this read-only live scan,
+    # never a working-copy check or an operation that may already have written.
+    try:
+        return scan(source_fd, selection, progress=progress)
+    except ReplacedFile:
+        return scan(source_fd, selection, progress=progress)
+
+
+def snapshot(source_fd, target, selection, writable, progress=None):
+    progress = progress or RefreshProgress()
+    directories, versions, files = scan_live(source_fd, selection, progress)
+    progress.at('write-copy')
     for path in directories:
         (target / path).mkdir(parents=True, exist_ok=True)
     for path, data in files.items():
@@ -353,15 +364,7 @@ class PendingEdits(Exception):
 def refresh(source_fd, target, selection, versions, *, progress=None):
     """Preflight the whole copy before overwriting anything. Keep project paths open."""
     progress = progress or RefreshProgress()
-    # An atomic save can race stat/open. Retry only the read-only live scan,
-    # never a working-copy check or an operation that may already have written.
-    for attempt in range(2):
-        try:
-            fresh_dirs, fresh, files = scan(source_fd, selection, progress=progress)
-            break
-        except ReplacedFile:
-            if attempt:
-                raise
+    fresh_dirs, fresh, files = scan_live(source_fd, selection, progress)
     progress.at('open-copy')
     with open_directory(target, Path('.')) as root:
         local_dirs, local, _ = scan(root, selection, contents=False, progress=progress)
@@ -461,15 +464,18 @@ def serve(server, source_fd, target, selection, writable, credentials, directori
                 pass
 
 
-def start():
+def start(progress):
+    progress.at('read-options')
     state, selection = access(json.loads(Path('/data/options.json').read_text()))
     if state == 'off':
         return state
     writable = state in ('write-selected', 'write-all', 'write-full')
+    progress.at('check-mount')
     mounts = subprocess.check_output(['findmnt', '-rn', '--mountpoint', LIVE, '--submounts',
                                       '--output', 'VFS-OPTIONS'], text=True).splitlines()
     if len(mounts) != 1 or (writable and 'rw' not in mounts[0].split(',')):
         raise ValueError()
+    progress.at('prepare-copy')
     target = SELECTED if selection else FULL
     coder = pwd.getpwnam('coder')
     owner = coder if writable else pwd.getpwnam('nobody')
@@ -496,7 +502,8 @@ def start():
     credentials = owner.pw_uid, coder.pw_gid
     os.umask(0o027)
     with as_owner(credentials):
-        directories, versions = snapshot(source_fd, target, selection, writable)
+        directories, versions = snapshot(source_fd, target, selection, writable, progress)
+    progress.at('start-service')
     if selection:
         os.chmod(FULL.parent, 0o700)
         # Atomic editor saves and refreshes of root files need a writable parent.
@@ -518,7 +525,9 @@ def start():
 
 
 if __name__ == '__main__':
+    progress = RefreshProgress()
     try:
-        print(start())
-    except (ValueError, OSError, RecursionError, subprocess.CalledProcessError):
+        print(start(progress))
+    except (ValueError, OSError, RecursionError, subprocess.CalledProcessError) as error:
+        print(progress.failure(error, 'Startup'), file=sys.stderr)
         sys.exit('HA file access blocked. Check mode, selected files and folders, mount, permissions and size.')

@@ -3,6 +3,8 @@
 ## 1.1.1b3
 
 - Allow up to 50,000 files and folders in the Home Assistant copy instead of 10,000.
+- Retry the startup scan once if a file is replaced while it is read, as refresh already does.
+- Log the error type and failing step when Home Assistant file access or Git setup fails at startup.
 
 ## 1.1.1b2
 
