@@ -115,6 +115,7 @@ class AccessTest(unittest.TestCase):
 
                 # Directory order differs between filesystems, so fail one named file.
                 def replaced(parent, name, **kwargs):
+                    self.assertIsNone(sys.exception(), 'Retry must run outside the failed scan handler')
                     if left[0] and name == 'state.yaml':
                         left[0] -= 1
                         raise ha.ReplacedFile()

@@ -242,7 +242,9 @@ def scan_live(source_fd, selection, progress):
     try:
         return scan(source_fd, selection, progress=progress)
     except ReplacedFile:
-        return scan(source_fd, selection, progress=progress)
+        pass
+    # Release the failed scan's traceback and buffered files before retrying.
+    return scan(source_fd, selection, progress=progress)
 
 
 def snapshot(source_fd, target, selection, writable, progress=None):
