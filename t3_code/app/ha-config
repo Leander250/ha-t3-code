@@ -39,7 +39,7 @@ try:
         request.update(path=str(path), size=len(data))
         expected = 'Applied and verified' if args.action == 'apply' else 'Verified'
     with socket.socket(socket.AF_UNIX) as client:
-        client.settimeout(60)
+        client.settimeout(600)
         client.connect('/run/ha-config.sock')
         client.sendall(json.dumps(request).encode() + b'\n' + data)
         client.shutdown(socket.SHUT_WR)

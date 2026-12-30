@@ -20,6 +20,7 @@ SOCKET = '/run/ha-config.sock'
 DOS_ATTRIBUTE = 'user.DOSATTRIB'
 MAX_FILE = 4 * 1024 * 1024
 MAX_LOG = 16 * 1024 * 1024
+MAX_TOTAL = 512 * 1024 * 1024
 EXCLUDED = re.compile(r'secret|password|credential|token|private[_-]?key', re.I)
 DATABASE = re.compile(r'\.(?:db[0-9]*|sqlite[0-9]*|s[23]db)(?:$|[-.])', re.I)
 SQLITE_HEADER = b'SQLite format 3\x00'
@@ -174,7 +175,7 @@ def scan(source_fd, selection, *, contents=True, progress=None):
     progress = progress or RefreshProgress()
     side = 'live' if contents else 'copy'
     progress.at('scan-' + side)
-    remaining = 64 * 1024 * 1024
+    remaining = MAX_TOTAL
     entries = 10000
     # Read individual root files directly. Never recurse from the root for a
     # file-only selection, and never treat an unavailable selection as full access.

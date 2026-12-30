@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1b2
+
+- Allow a Home Assistant file copy of up to 512 MiB instead of 64 MiB, so larger custom integrations no longer block file access. The app holds the files in memory while preparing and refreshing the copy. The limits of 4 MiB per file, 16 MiB per log and 10,000 entries are unchanged.
+
 ## 1.1.1b1
 
 - Make backups much smaller after using a JetBrains IDE. They now omit IDEs installed by JetBrains Toolbox, downloaded IDE agents and the Toolbox command-line tools. **After restoring, [reinstall the IDE](DOCS.md#back-up-and-restore).** Settings, plugins you installed and Local History stay in the backup.

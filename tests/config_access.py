@@ -78,6 +78,20 @@ class AccessTest(unittest.TestCase):
             ha.apply(self.live, full, dirs, versions, Path('new'), magic)
         self.assertEqual((self.live / 'renamed').read_bytes(), magic)
 
+    def test_total_size_limit(self):
+        full = ha.Selection(full=True)
+        for number in range(17):
+            (self.live / f'part{number}').write_bytes(b'x' * ha.MAX_FILE)
+        # 68 MiB was over the earlier limit.
+        ha.snapshot(self.source, self.copy, full, True)
+        self.assertEqual((self.copy / 'part16').stat().st_size, ha.MAX_FILE)
+        original, ha.MAX_TOTAL = ha.MAX_TOTAL, 16 * ha.MAX_FILE
+        try:
+            with self.assertRaises(ValueError):
+                ha.scan(self.source, full)
+        finally:
+            ha.MAX_TOTAL = original
+
     def test_full_logs_refresh_rotate_and_never_apply(self):
         full = ha.Selection(full=True)
         path = Path('blueprints/home-assistant.log')
