@@ -3,6 +3,7 @@
 ## 1.1.1b1
 
 - Make backups much smaller after using a JetBrains IDE. They now omit IDEs installed by JetBrains Toolbox, downloaded IDE agents and the Toolbox command-line tools. **After restoring, [reinstall the IDE](DOCS.md#back-up-and-restore).** Settings, plugins you installed and Local History stay in the backup.
+- Bundle T3 Code 0.1.18 on amd64 and arm64.
 
 ## 1.1.0
 

@@ -4,17 +4,17 @@ fetch() {
     curl -fsSL --retry 4 -o /tmp/download "$1"
     echo "$2  /tmp/download" | sha256sum -c -
 }
-t3=0.1.17
+t3=0.1.18
 arch=$(dpkg --print-architecture)
 case "$arch" in
     amd64)
         t3_arch=x64
-        t3_digest=bf4f5fb427ccc44d980f67884252febc8f34f5902ac07734c1cac2b2b33f332e
+        t3_digest=f0e117ca1fd9319a6161db432f99db7f51ef26d59e1efdb5dd3001eab97f75b2
         cloudflared_digest=55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef
         ;;
     arm64)
         t3_arch=arm64
-        t3_digest=16e3f22dcad0a3263d8c8908961ab085a7ccdfcbc69abd9400f262a7def0f931
+        t3_digest=2ca70437fa3e5ab01db0c9f97a8d4a8e9cd5f774815522816536f1ba6ed09bb5
         cloudflared_digest=113022beb797eb4bb1fa4a32f451aac7ea013dbfad1a55ee22b59c424bf2d373
         ;;
     *) echo "Unsupported architecture: $arch" >&2; exit 1 ;;
