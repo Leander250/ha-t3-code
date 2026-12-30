@@ -21,6 +21,7 @@ DOS_ATTRIBUTE = 'user.DOSATTRIB'
 MAX_FILE = 4 * 1024 * 1024
 MAX_LOG = 16 * 1024 * 1024
 MAX_TOTAL = 512 * 1024 * 1024
+MAX_ENTRIES = 50000
 EXCLUDED = re.compile(r'secret|password|credential|token|private[_-]?key', re.I)
 DATABASE = re.compile(r'\.(?:db[0-9]*|sqlite[0-9]*|s[23]db)(?:$|[-.])', re.I)
 SQLITE_HEADER = b'SQLite format 3\x00'
@@ -176,7 +177,7 @@ def scan(source_fd, selection, *, contents=True, progress=None):
     side = 'live' if contents else 'copy'
     progress.at('scan-' + side)
     remaining = MAX_TOTAL
-    entries = 10000
+    entries = MAX_ENTRIES
     # Read individual root files directly. Never recurse from the root for a
     # file-only selection, and never treat an unavailable selection as full access.
     if selection.files:

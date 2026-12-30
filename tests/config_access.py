@@ -92,6 +92,19 @@ class AccessTest(unittest.TestCase):
         finally:
             ha.MAX_TOTAL = original
 
+    def test_entry_limit(self):
+        full = ha.Selection(full=True)
+        for number in range(10001):
+            (self.live / f'entry{number}').touch()
+        # More than the earlier limit of 10,000.
+        ha.scan(self.source, full)
+        original, ha.MAX_ENTRIES = ha.MAX_ENTRIES, 10000
+        try:
+            with self.assertRaises(ValueError):
+                ha.scan(self.source, full)
+        finally:
+            ha.MAX_ENTRIES = original
+
     def test_full_logs_refresh_rotate_and_never_apply(self):
         full = ha.Selection(full=True)
         path = Path('blueprints/home-assistant.log')
