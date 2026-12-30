@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1
+
+- Make backups much smaller after using a JetBrains IDE. They now omit IDEs installed by JetBrains Toolbox, downloaded IDE agents and the Toolbox command-line tools. **After restoring, [reinstall the IDE](DOCS.md#back-up-and-restore).** IDE settings, plugins you installed and Local History stay in the backup.
+- Allow a Home Assistant file copy of up to 512 MiB and 50,000 files and folders instead of 64 MiB and 10,000, so larger configurations no longer block file access. The app holds the files in memory while preparing and refreshing the copy.
+- Retry the startup scan once if a file is replaced while it is read. Log the error type and failing step when file access or Git setup fails at startup.
+- Bundle T3 Code 0.1.18 on amd64 and arm64.
+
 ## 1.1.1b3
 
 - Allow up to 50,000 files and folders in the Home Assistant copy instead of 10,000.
