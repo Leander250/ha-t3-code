@@ -26,7 +26,11 @@ for provider in antigravity codex claudeAgent; do
           cd "$HOME"
           for path in .npm/_cacache .t3/caches/npm/10/_cacache .cache/pip \
             .cache/JetBrains/RemoteDev/dist .cache/JetBrains/IntelliJIdea2026.3/index \
-            .cache/JetBrains/IntelliJIdea2026.3/LocalHistory .cache/JetBrains/Toolbox/download; do
+            .cache/JetBrains/IntelliJIdea2026.3/LocalHistory .cache/JetBrains/Toolbox/download \
+            .cache/JetBrains/IntelliJIdea2026.3/acp-agents .cache/JetBrains/Toolbox-CLI-dist \
+            .local/share/JetBrains/Daemon/bundles .local/share/JetBrains/Toolbox/apps/intellij-idea \
+            .local/share/JetBrains/Daemon/data .local/share/JetBrains/IntelliJIdea2026.3 \
+            .local/share/JetBrains/Toolbox/channels; do
             mkdir -p "$path"
             echo sample >"$path/probe"
           done
@@ -60,8 +64,14 @@ for provider in antigravity codex claudeAgent; do
           cd /restore/home
           for path in .npm/_cacache .t3/caches/npm/10/_cacache .cache/pip \
             .cache/JetBrains/RemoteDev/dist .cache/JetBrains/IntelliJIdea2026.3/index \
-            .cache/JetBrains/Toolbox/download/backend.tar.gz; do
+            .cache/JetBrains/Toolbox/download/backend.tar.gz \
+            .cache/JetBrains/IntelliJIdea2026.3/acp-agents .cache/JetBrains/Toolbox-CLI-dist \
+            .local/share/JetBrains/Daemon/bundles .local/share/JetBrains/Toolbox/apps/intellij-idea; do
             test ! -e "$path"
+          done
+          for path in .local/share/JetBrains/Daemon/data .local/share/JetBrains/IntelliJIdea2026.3 \
+            .local/share/JetBrains/Toolbox/channels; do
+            test -s "$path/probe"
           done
           test -s .cache/JetBrains/IntelliJIdea2026.3/LocalHistory/probe
           test -s .cache/JetBrains/Toolbox/download/probe

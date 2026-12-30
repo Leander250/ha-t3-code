@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1b1
+
+- Make backups much smaller after using a JetBrains IDE. They now omit IDEs installed by JetBrains Toolbox, downloaded IDE agents and the Toolbox command-line tools. **After restoring, [reinstall the IDE](DOCS.md#back-up-and-restore).** Settings, plugins you installed and Local History stay in the backup.
+
 ## 1.1.0
 
 - **Upgrade from 1.0.0 or earlier.** Supervisor now mounts the live Home Assistant configuration writable behind a root-only directory. Existing access stays off or read-only. Full reads use a filtered copy. Restarting discards unapplied edits. Keep Protection mode enabled and [review access before upgrading](DOCS.md#home-assistant-file-access).

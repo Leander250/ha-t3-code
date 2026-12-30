@@ -1,5 +1,5 @@
 name: T3 Code
-version: "1.1.0"
+version: "1.1.1b1"
 slug: t3_code
 description: Run a private T3 Code environment and choose your AI providers in T3
 url: https://github.com/Leander250/ha-t3-code
@@ -22,6 +22,10 @@ backup_exclude:
   - "/data/*/data/*/home/.cache/JetBrains/Toolbox/download/*.tar.gz"
   - "/data/*/data/*/home/.cache/JetBrains/RemoteDev/dist"
   - "/data/*/data/*/home/.cache/JetBrains/IntelliJIdea*/index"
+  - "/data/*/data/*/home/.cache/JetBrains/*/acp-agents"
+  - "/data/*/data/*/home/.cache/JetBrains/Toolbox-CLI-dist"
+  - "/data/*/data/*/home/.local/share/JetBrains/Daemon/bundles"
+  - "/data/*/data/*/home/.local/share/JetBrains/Toolbox/apps"
 map:
   - type: homeassistant_config
     path: /ha-live/config

@@ -89,7 +89,14 @@ Im Schreibmodus prüft der Agent jede Änderung, führt selbst `ha-config apply 
 
 **SSH und SFTP** sind zunächst deaktiviert. Hinterlege in der App-Konfiguration ausschließlich öffentliche OpenSSH-Schlüssel, einen pro Eintrag. Starte die App neu. Verwende den Benutzer `coder` und den eingestellten Netzwerkport (Standard 2222). Vergleiche beim ersten Verbindungsaufbau den Fingerabdruck mit dem Dashboard. Remote-Editoren können Projekte unter `/data/home/projects` öffnen. [Anleitung für Windows](DOCS.md#open-a-remote-project-from-windows)
 
-Home-Assistant-Sicherungen lassen die npm- und pip-Paketcaches, den npm-Paketcache von T3, JetBrains-Toolbox-Downloadarchive, die standardmäßig von JetBrains Gateway heruntergeladenen IDE-Backends und IntelliJ-IDEA-Indizes aus. Nach einer Wiederherstellung kann die erste Installation oder IDE-Verbindung Dateien erneut herunterladen oder Indizes neu erstellen. Projekte, Konversationsverlauf, installierte Anbieter samt Anmeldedaten und die lokale Änderungshistorie von IntelliJ IDEA werden gesichert.
+Home-Assistant-Sicherungen lassen folgende Downloads und Caches aus:
+
+- Die npm- und pip-Paketcaches und den npm-Paketcache von T3.
+- Von JetBrains Toolbox installierte IDEs unter `~/.local/share/JetBrains/Toolbox/apps`, auch dort selbst abgelegte Dateien.
+- Die standardmäßig von JetBrains Gateway heruntergeladenen IDE-Backends und Toolbox-Downloadarchive.
+- Die Toolbox-Kommandozeilenwerkzeuge, das Programm `jetbrainsd`, heruntergeladene IDE-Agenten und IntelliJ-IDEA-Indizes.
+
+Installiere nach einer Wiederherstellung deine IDE über JetBrains Toolbox oder Gateway neu. Dafür ist Internetzugang nötig. Die erste Verbindung kann länger dauern, weil Dateien geladen und Indizes neu erstellt werden. Projekte, Konversationsverlauf, installierte Anbieter samt Anmeldedaten, IDE-Einstellungen, selbst installierte Plugins und die lokale Änderungshistorie von IntelliJ IDEA werden gesichert.
 
 Der erste Start nach einer Wiederherstellung kann länger dauern. Falls Supervisor den Arbeitsbereich als root kopiert hat, korrigiert die App vor dem Start von SSH und T3 die Eigentümer unter `/data/home`. Meldet eine ältere Version nach dem Wiederherstellen „Cannot prepare T3“, aktualisiere die wiederhergestellte App auf eine Version mit dieser Korrektur und starte sie erneut.
 

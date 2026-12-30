@@ -168,7 +168,14 @@ The private home at `/data/home` includes projects, provider logins, T3 history 
 
 ### Back up and restore
 
-Home Assistant backups omit the default npm and pip package caches, T3's npm package cache, JetBrains Toolbox download archives, the default JetBrains Gateway backend downloads, and IntelliJ IDEA indexes. The first install or IDE connection after a restore may download files or rebuild indexes. Projects, thread history, provider installations and sign-ins, and IntelliJ IDEA Local History are included.
+Home Assistant backups omit these downloads and caches:
+
+- The default npm and pip package caches and T3's npm package cache.
+- IDEs installed by JetBrains Toolbox under `~/.local/share/JetBrains/Toolbox/apps`, including any files you added there.
+- The default JetBrains Gateway backend downloads and Toolbox download archives.
+- The Toolbox command-line tools, the `jetbrainsd` program, downloaded IDE agents and IntelliJ IDEA indexes.
+
+After a restore, reinstall your IDE from JetBrains Toolbox or Gateway. This needs internet access, and the first connection can take longer while files download and indexes rebuild. Projects, thread history, provider installations and sign-ins, IDE settings, plugins you installed and IntelliJ IDEA Local History are included.
 
 1. Save work, stop the app and create a Home Assistant backup including T3 Code under **Settings → System → Backups**. Store a copy and the backup emergency kit securely outside the host. Start the app again if needed.
 2. Before restoring, back up any current data separately. Restore only the intended app from the backup. A restore replaces its current data. Use the same app slug and architecture.
