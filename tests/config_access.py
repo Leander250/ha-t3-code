@@ -113,11 +113,12 @@ class AccessTest(unittest.TestCase):
             with self.subTest(failures=failures):
                 left = [failures]
 
-                def replaced(*args, **kwargs):
-                    if left[0]:
+                # Directory order differs between filesystems, so fail one named file.
+                def replaced(parent, name, **kwargs):
+                    if left[0] and name == 'state.yaml':
                         left[0] -= 1
                         raise ha.ReplacedFile()
-                    return original(*args, **kwargs)
+                    return original(parent, name, **kwargs)
 
                 progress = ha.RefreshProgress()
                 target = self.copy / str(failures)
