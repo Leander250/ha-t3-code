@@ -19,7 +19,7 @@ By default T3 is only reachable inside the app, and remote clients use T3 Connec
 
 1. In the app’s **Configuration**, turn on **LAN access**. Under **Network**, set a host port for `3773/tcp`, for example `3773`. Save and restart the app when it is idle.
 2. Run `t3 pair --base-dir /data/home/.t3` in a terminal of this environment, using your existing connection or SSH. The pairing link works once and expires after five minutes.
-3. The printed link contains the app’s internal address. Replace its host and port with your Home Assistant address and the host port, for example `http://homeassistant.local:3773/pair#token=…`. Open it in a browser, or paste it when adding an environment in T3 Code.
+3. The printed link contains the app’s internal address. Replace its host and port with your Home Assistant address and the host port, for example `http://homeassistant.local:3773/pair#token=…`. Open it in a browser, or paste it when adding an environment in the T3 Code desktop or mobile app. `app.t3.codes` cannot use this plain HTTP address.
 4. Check that the direct connection works before you unlink T3 Connect.
 
 For access away from home, run Tailscale on the Home Assistant host and your computer, keep it connected, and use the host’s Tailscale name or address in the link. No router port forwarding is needed. Do not forward this port to the internet.
