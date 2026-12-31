@@ -17,8 +17,8 @@ Die App stellt eine eigene Linux-Umgebung auf deinem Home-Assistant-Rechner bere
 Standardmäßig ist T3 nur innerhalb der App erreichbar, entfernte Clients nutzen T3 Connect. Mit **LAN-Zugriff** verbinden sie sich stattdessen mit deinem Home-Assistant-Host. Die Option ist zunächst aus.
 
 1. Aktiviere in der **Konfiguration** der App **LAN-Zugriff**. Lege unter **Netzwerk** einen Host-Port für `3773/tcp` fest, zum Beispiel `3773`. Speichere und starte die App neu, wenn keine Aufträge laufen.
-2. Führe `t3 pair` in einem Terminal dieser Umgebung aus, über deine bestehende Verbindung oder SSH. Der Kopplungslink funktioniert einmal und läuft nach fünf Minuten ab.
-3. Der angezeigte Link enthält die interne Adresse der App. Ersetze Host und Port durch die Adresse von Home Assistant und den Host-Port, zum Beispiel `http://homeassistant.local:3773/pair#token=…`. Öffne ihn im Browser oder füge ihn beim Hinzufügen einer Umgebung in T3 Code ein.
+2. Führe `t3 pair --base-dir /data/home/.t3` in einem Terminal dieser Umgebung aus, über deine bestehende Verbindung oder SSH. Der Kopplungslink funktioniert einmal und läuft nach fünf Minuten ab.
+3. Der angezeigte Link enthält die interne Adresse der App. Ersetze Host und Port durch die Adresse von Home Assistant und den Host-Port, zum Beispiel `http://homeassistant.local:3773/pair#token=…`. Öffne ihn im Browser oder füge ihn beim Hinzufügen einer Umgebung in der Desktop- oder Mobil-App von T3 Code ein. `app.t3.codes` kann diese unverschlüsselte HTTP-Adresse nicht nutzen.
 4. Prüfe, ob die direkte Verbindung funktioniert, bevor du die Verknüpfung mit T3 Connect aufhebst.
 
 Für den Zugriff von unterwegs muss Tailscale auf dem Home-Assistant-Host und deinem Computer laufen und verbunden sein. Verwende dann im Link den Tailscale-Namen oder die Tailscale-Adresse des Hosts. Eine Portweiterleitung im Router ist nicht nötig. Leite diesen Port nicht ins Internet weiter.
