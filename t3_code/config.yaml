@@ -1,5 +1,5 @@
 name: T3 Code
-version: "1.1.2b1"
+version: "1.2.0b1"
 slug: t3_code
 description: Run a private T3 Code environment and choose your AI providers in T3
 url: https://github.com/Leander250/ha-t3-code
@@ -32,11 +32,14 @@ map:
     read_only: false
 ports:
   2222/tcp: 2222
+  3773/tcp: null
 ports_description:
   2222/tcp: Optional SSH and SFTP for the coding workspace
+  3773/tcp: Optional direct access to T3 when LAN access is on
 options:
   cpu_cores: 0
   memory_stop_mib: 0
+  lan_access: false
   homeassistant_access_mode: automatic
   homeassistant_git: false
   homeassistant_selection:
@@ -48,6 +51,7 @@ options:
 schema:
   cpu_cores: int(0,256)
   memory_stop_mib: int(0,1048576)
+  lan_access: bool
   homeassistant_access_mode: list(automatic|disabled|read-only|write-selected|write-all|write-full)
   homeassistant_git: bool
   homeassistant_selection:

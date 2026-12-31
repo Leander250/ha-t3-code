@@ -13,6 +13,19 @@ Start the app with **Protection mode** enabled. Enable **Start on boot** for ove
 3. Open **Settings → Providers** in T3 Code. Select the **Home Assistant environment** so T3 installs the agent on that machine. Choose a provider, enable it if needed and follow the install and sign-in prompts. You need one ready provider to start a thread.
 4. Add a project at `/data/home/projects` on that machine and open its terminal. [Clone a repository](#run-a-project) or open an existing project.
 
+## Direct access over LAN or Tailscale
+
+By default T3 is only reachable inside the app, and remote clients use T3 Connect. **LAN access** lets clients connect to your Home Assistant host instead. It starts off.
+
+1. In the app’s **Configuration**, turn on **LAN access**. Under **Network**, set a host port for `3773/tcp`, for example `3773`. Save and restart the app when it is idle.
+2. Run `t3 pair` in a terminal of this environment, using your existing connection or SSH. The pairing link works once and expires after five minutes.
+3. The printed link contains the app’s internal address. Replace its host and port with your Home Assistant address and the host port, for example `http://homeassistant.local:3773/pair#token=…`. Open it in a browser, or paste it when adding an environment in T3 Code.
+4. Check that the direct connection works before you unlink T3 Connect.
+
+For access away from home, run Tailscale on the Home Assistant host and your computer, keep it connected, and use the host’s Tailscale name or address in the link. No router port forwarding is needed. Do not forward this port to the internet.
+
+The connection is plain HTTP. Tailscale encrypts it in transit, but your home network does not. Turn this on only for a trusted network and keep pairing links private. While it is on, other apps on the Home Assistant host can also reach the T3 sign-in page. A paired client has full control of this environment. Revoke clients under **Settings → Sharing & access** in T3 Code. Turning the setting off and restarting stops direct connections but keeps paired sessions.
+
 ## Choose a provider
 
 The app starts without any agents. Each first installation needs internet access and free space on the Home Assistant host. T3 handles provider sign-in and shows the available models.

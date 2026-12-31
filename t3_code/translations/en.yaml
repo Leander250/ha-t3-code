@@ -5,6 +5,9 @@ configuration:
   memory_stop_mib:
     name: Stop T3 at memory threshold (MiB)
     description: Stop T3 after three high app memory readings five seconds apart. May interrupt jobs. Use 512 or more, or zero to disable. Restart to apply.
+  lan_access:
+    name: LAN access
+    description: Let paired T3 clients connect directly over your local network or Tailscale, without T3 Connect. Also set a host port for 3773 under Network. Plain HTTP, so use it on trusted networks only. Restart to apply.
   homeassistant_access_mode:
     name: Home Assistant file access
     description: Automatic preserves previous read settings and starts off on new installs. Expand Files and folders for limited access. Write-all ignores those choices and includes readable secrets. Write-full also allows script and dotfile changes and shows read-only logs. All agents and SSH users share access. Back up before enabling writes. Restart the app to apply.
@@ -41,3 +44,4 @@ configuration:
     description: Add one OpenSSH public key per entry to enable SSH and SFTP for coder. Empty disables the server. Never enter private keys.
 network:
   2222/tcp: SSH and SFTP for the coding workspace
+  3773/tcp: Direct access to T3 when LAN access is on

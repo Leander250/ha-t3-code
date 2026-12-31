@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0b1
+
+- Add an opt-in **LAN access** setting to [connect directly over your local network or Tailscale](DOCS.md#direct-access-over-lan-or-tailscale), without T3 Connect. It is off by default, and port 3773 stays unpublished until you set a host port.
+- Bundle T3 Code 0.1.18 on amd64 and arm64.
+
 ## 1.1.2b1
 
 - Release buffered files before retrying a Home Assistant scan after a file is replaced during startup or refresh.

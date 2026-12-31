@@ -12,6 +12,19 @@ Die App stellt eine eigene Linux-Umgebung auf deinem Home-Assistant-Rechner bere
 4. Die App wartet höchstens 15 Minuten auf die Anmeldung. **Anmeldung abbrechen** beendet die lokale Anfrage. Falls du die Verknüpfung bereits bestätigt hast, wähle **Status aktualisieren** und bei Bedarf **Verknüpfung aufheben und abmelden**.
 5. Melde dich auf dem Desktop mit demselben Konto an. Wähle unter **Settings → Environments** die neue Umgebung aus. Gib ihr einen eindeutigen Namen und prüfe unter **Sharing & access** die Gerätefreigabe.
 
+## Direkter Zugriff über LAN oder Tailscale
+
+Standardmäßig ist T3 nur innerhalb der App erreichbar, entfernte Clients nutzen T3 Connect. Mit **LAN-Zugriff** verbinden sie sich stattdessen mit deinem Home-Assistant-Host. Die Option ist zunächst aus.
+
+1. Aktiviere in der **Konfiguration** der App **LAN-Zugriff**. Lege unter **Netzwerk** einen Host-Port für `3773/tcp` fest, zum Beispiel `3773`. Speichere und starte die App neu, wenn keine Aufträge laufen.
+2. Führe `t3 pair` in einem Terminal dieser Umgebung aus, über deine bestehende Verbindung oder SSH. Der Kopplungslink funktioniert einmal und läuft nach fünf Minuten ab.
+3. Der angezeigte Link enthält die interne Adresse der App. Ersetze Host und Port durch die Adresse von Home Assistant und den Host-Port, zum Beispiel `http://homeassistant.local:3773/pair#token=…`. Öffne ihn im Browser oder füge ihn beim Hinzufügen einer Umgebung in T3 Code ein.
+4. Prüfe, ob die direkte Verbindung funktioniert, bevor du die Verknüpfung mit T3 Connect aufhebst.
+
+Für den Zugriff von unterwegs muss Tailscale auf dem Home-Assistant-Host und deinem Computer laufen und verbunden sein. Verwende dann im Link den Tailscale-Namen oder die Tailscale-Adresse des Hosts. Eine Portweiterleitung im Router ist nicht nötig. Leite diesen Port nicht ins Internet weiter.
+
+Die Verbindung nutzt unverschlüsseltes HTTP. Tailscale verschlüsselt sie unterwegs, dein Heimnetz nicht. Aktiviere die Option nur in einem vertrauenswürdigen Netzwerk und halte Kopplungslinks geheim. Solange sie aktiv ist, erreichen auch andere Apps auf dem Home-Assistant-Host die Anmeldeseite von T3. Ein gekoppelter Client hat die volle Kontrolle über diese Umgebung. Widerrufe Clients in T3 Code unter **Settings → Sharing & access**. Nach dem Deaktivieren und einem Neustart sind keine direkten Verbindungen mehr möglich, gekoppelte Sitzungen bleiben aber bestehen.
+
 ## Anbieter und erstes Projekt
 
 Öffne **Settings → Providers** in T3 Code und wähle zuerst die Home-Assistant-Umgebung. Installiere dort den gewünschten Anbieter und melde dich an. Die App enthält keine vorinstallierten Agenten. T3 Code verwaltet Installation und Updates.

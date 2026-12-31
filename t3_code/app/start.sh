@@ -56,11 +56,18 @@ if ! ssh_info=$(env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin /bin/sh /opt/app/ssh.s
     ssh_info=failed
     echo "SSH disabled. Check ssh_authorized_keys and the SSH startup logs." >&2
 fi
+# Opt-in. An explicit loopback host would override T3CODE_LAN, so change both.
+host=127.0.0.1
+lan=false
+if [ -f /data/options.json ] && jq -e '.lan_access == true' /data/options.json >/dev/null; then
+    host=0.0.0.0
+    lan=true
+fi
 cd /data/home
 exec setpriv --reuid=coder --regid=coder --clear-groups --no-new-privs \
     env -i HOME=/data/home USER=coder LOGNAME=coder SHELL=/bin/bash LANG=C.UTF-8 \
     PATH=/data/home/.local/bin:/usr/local/bin:/usr/bin:/bin \
-    T3CODE_HOME=/data/home/.t3 T3CODE_HOST=127.0.0.1 T3CODE_LAN=false T3CODE_PORT=3773 \
+    T3CODE_HOME=/data/home/.t3 T3CODE_HOST="$host" T3CODE_LAN="$lan" T3CODE_PORT=3773 \
     T3CODE_CLOUDFLARED_PATH=/usr/local/bin/cloudflared HA_CONFIG_ACCESS="$ha_config" HA_GIT="$ha_git" SSH_INFO="$ssh_info" \
     T3_CPU_CORES="$cpu" T3_MEMORY_STOP="$memory" METRICS_DIGEST="$metrics_key" \
     /usr/local/bin/node /opt/app/server.mjs

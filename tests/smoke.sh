@@ -10,7 +10,8 @@ inside() {
 ready() {
   for i in {1..60}; do
     if inside curl -fsS http://127.0.0.1:3773/ >/dev/null 2>&1; then
-      inside jq -e '.serviceManaged == true and .host == "127.0.0.1"' /data/home/.t3/userdata/server-runtime.json && return
+      inside jq -e --arg host "${1:-127.0.0.1}" '.serviceManaged == true and .host == $host' \
+        /data/home/.t3/userdata/server-runtime.json && return
     fi
     sleep 1
   done
@@ -62,4 +63,17 @@ docker restart "$id"
 ready
 test "$identity" = "$(inside cat /data/home/.t3/userdata/environment-id)"
 test persistent = "$(inside cat /data/home/projects/smoke/probe)"
+# LAN access is opt-in, keeps pairing required and can be turned off again.
+lan() {
+  docker exec "$id" sh -c 'echo "{\"lan_access\":$1}" >/data/options.json' sh "$1"
+  docker restart "$id"
+}
+direct='curl -fsS --max-time 5 "http://$(hostname -i):3773/api/auth/session"'
+if inside sh -c "$direct"; then exit 1; fi
+lan true
+ready 0.0.0.0
+inside sh -c "$direct" | docker exec -i "$id" jq -e '.authenticated == false and .auth.policy == "remote-reachable"'
+lan false
+ready
+if inside sh -c "$direct"; then exit 1; fi
 if docker logs "$id" 2>&1 | grep -Eq 'token=|t3code://|Code: '; then exit 1; fi

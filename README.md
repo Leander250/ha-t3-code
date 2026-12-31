@@ -16,7 +16,7 @@ Install **T3 Code**, keep Protection mode enabled, start the app and choose **Op
 
 ## How it works
 
-Open the [dashboard](t3_code/DOCS.md#dashboard) through Home Assistant ingress to check resource usage, connections, GitHub sign-in and SSH settings. T3 listens on loopback inside the container. T3 Connect makes the environment accessible to signed-in clients through an outbound managed tunnel. [Key-only SSH and SFTP](t3_code/DOCS.md#open-a-remote-project-from-windows) use port 2222 by default. The SSH server stays off until you supply a public key. The app requests no HA API, host network or Docker socket.
+Open the [dashboard](t3_code/DOCS.md#dashboard) through Home Assistant ingress to check resource usage, connections, GitHub sign-in and SSH settings. By default T3 listens on loopback inside the container. T3 Connect makes the environment accessible to signed-in clients through an outbound managed tunnel. Opt in to [LAN access](t3_code/DOCS.md#direct-access-over-lan-or-tailscale) to pair clients directly over your network or Tailscale. [Key-only SSH and SFTP](t3_code/DOCS.md#open-a-remote-project-from-windows) use port 2222 by default. The SSH server stays off until you supply a public key. The app requests no HA API, host network or Docker socket.
 
 [Home Assistant file access](t3_code/DOCS.md#home-assistant-file-access) starts off. Choose read-only access or allow agents to apply changes to individual top-level YAML files, selected folders or the full supported configuration. Supervisor mounts a private writable directory. T3 and SSH users work on copies and can submit files only in a write mode. Keep Protection mode on.
 
@@ -37,7 +37,7 @@ bash tests/ssh.sh ha-t3-dev ghcr.io/leander250/ha-t3-code:1.0.0
 bash tests/ha-config.sh
 ```
 
-The smoke test uses a disposable, unlinked server. It checks managed mode, local binding, CLI availability, ingress rejection, project creation and persistence. The SSH test checks login, SFTP, loopback forwarding, rejected keys and persistence across container replacement. Pass the new image and old image as arguments to test an upgrade. A real T3 account is required for end-to-end remote access.
+The smoke test uses a disposable, unlinked server. It checks managed mode, local binding, CLI availability, ingress rejection, project creation, persistence and the LAN access switch. The SSH test checks login, SFTP, loopback forwarding, rejected keys and persistence across container replacement. Pass the new image and old image as arguments to test an upgrade. A real T3 account is required for end-to-end remote access.
 
 The configuration test uses sample files and an isolated Docker network (`172.30.32.0/29`) to check ingress status, SSH, read-only enforcement, scoped writes, conflicts and revocation after restart.
 
