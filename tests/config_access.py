@@ -577,6 +577,46 @@ class AccessTest(unittest.TestCase):
             finally:
                 os.kill(pid, 15)
                 os.waitpid(pid, 0)
+    def hold_lease(self, path, action):
+        """Stand in for Samba: take a write lease and react when another process opens the file."""
+        script = '''
+import fcntl, os, signal, sys, time
+fd = os.open(sys.argv[1], os.O_RDWR)
+def asked(*_):
+    if sys.argv[2] == 'release':
+        time.sleep(0.3)
+        os.pwrite(fd, b'ref: refs/heads/saved', 0)
+        fcntl.fcntl(fd, fcntl.F_SETLEASE, fcntl.F_UNLCK)
+signal.signal(signal.SIGIO, asked)
+fcntl.fcntl(fd, fcntl.F_SETLEASE, fcntl.F_WRLCK)
+print('held', flush=True)
+while True:
+    time.sleep(0.05)
+'''
+        holder = subprocess.Popen([sys.executable, '-c', script, str(path), action], stdout=subprocess.PIPE)
+        self.addCleanup(holder.wait)
+        self.addCleanup(holder.kill)
+        self.addCleanup(holder.stdout.close)
+        self.assertEqual(holder.stdout.readline(), b'held\n')
+
+    def test_reads_wait_for_samba_to_release_an_open_file(self):
+        spec = importlib.util.spec_from_file_location('project_git', app / 'project_git.py')
+        project_git = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(project_git)
+        self.hold_lease(self.file, 'release')
+        with ha.open_directory(self.source, Path('blueprints')) as folder:
+            data, info = ha.read_file(folder, self.file.name)
+            self.assertEqual(data, b'ref: refs/heads/saved')
+            self.assertEqual(info.st_mtime_ns, self.file.stat().st_mtime_ns)
+            head = self.folder / 'HEAD'
+            head.write_bytes(b'ref: refs/heads/main')
+            self.hold_lease(head, 'release')
+            self.assertEqual(project_git.metadata(folder, 'HEAD'), b'ref: refs/heads/saved')
+
+    def test_reads_give_up_if_a_file_is_never_released(self):
+        self.hold_lease(self.file, 'keep')
+        with patch.object(ha, 'LEASE_WAIT', 0.3), self.assertRaises(BlockingIOError):
+            ha.read_file(self.source, 'blueprints/example.yaml')
 
 
 if __name__ == '__main__':

@@ -1,10 +1,8 @@
 # Changelog
 
-## 1.2.0
+## 1.2.0b2
 
-- Add an opt-in **LAN access** setting to [connect directly over your local network or Tailscale](DOCS.md#direct-access-over-lan-or-tailscale), without T3 Connect. It is off by default, and port 3773 stays unpublished until you set a host port. The connection is plain HTTP, so only turn it on for a trusted network.
-- Release buffered files before retrying a Home Assistant scan after a file is replaced during startup or refresh.
-- Bundle T3 Code 0.1.18 on amd64 and arm64.
+- Wait for Samba to release a file that another computer has open. This fixes Git setup failing with `BlockingIOError`, and the same error blocking Home Assistant file access.
 
 ## 1.2.0b1
 

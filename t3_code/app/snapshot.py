@@ -11,6 +11,7 @@ import socket
 import stat
 import subprocess
 import sys
+import time
 from typing import NamedTuple
 
 LIVE = Path('/ha-live/config')
@@ -22,6 +23,8 @@ MAX_FILE = 4 * 1024 * 1024
 MAX_LOG = 16 * 1024 * 1024
 MAX_TOTAL = 512 * 1024 * 1024
 MAX_ENTRIES = 50000
+# Longer than the kernel's 45 second lease break time.
+LEASE_WAIT = 50
 EXCLUDED = re.compile(r'secret|password|credential|token|private[_-]?key', re.I)
 DATABASE = re.compile(r'\.(?:db[0-9]*|sqlite[0-9]*|s[23]db)(?:$|[-.])', re.I)
 SQLITE_HEADER = b'SQLite format 3\x00'
@@ -112,14 +115,30 @@ class ReplacedFile(ValueError):
     pass
 
 
+def open_file(parent, name):
+    """Open for reading, waiting while Samba holds a lease on a file a computer has open."""
+    deadline = time.monotonic() + LEASE_WAIT
+    while True:
+        try:
+            return os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+        except BlockingIOError:
+            # The refused open asked the holder to release. The kernel enforces it.
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.1)
+
+
 def read_file(parent, name, *, full_scan=False, log_copy=False):
     info = os.stat(name, dir_fd=parent, follow_symlinks=False)
     if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
         raise NotRegular()
-    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+    fd = open_file(parent, name)
     with os.fdopen(fd, 'rb') as stream:
-        if not os.path.samestat(info, os.fstat(fd)):
+        opened = os.fstat(fd)
+        if not os.path.samestat(info, opened):
             raise ReplacedFile()
+        # The holder may have saved its changes before releasing the file.
+        info = opened
         tail = full_scan and LOG.search(name)
         # Only the live scan may truncate. Check the entire working copy for edits.
         limit = MAX_LOG if tail or log_copy else MAX_FILE
@@ -309,7 +328,7 @@ def apply(source, selected, directories, versions, path, data, *, log_mtime=None
             if current == data and (not log or info.st_mtime_ns == log_mtime):
                 return
             # Replacing a file with ACLs or special bits could change its permissions.
-            fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+            fd = open_file(parent, name)
             try:
                 if not os.path.samestat(info, os.fstat(fd)):
                     raise Conflict()

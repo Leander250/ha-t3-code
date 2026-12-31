@@ -10,6 +10,10 @@ import sys
 import tempfile
 from urllib.parse import urlsplit
 
+# Isolated mode leaves the script's directory off the import path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from snapshot import open_file
+
 # Ignore new files by default, but let Git descend to tracked paths. Ignoring
 # the parent directory makes even an explicit add of a tracked child fail.
 EXCLUDE = '*\n!*/\n'
@@ -28,7 +32,7 @@ def git(*args, cwd=None, data=None):
 
 
 def metadata(directory, name):
-    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    fd = open_file(directory, name)
     with os.fdopen(fd, 'rb') as stream:
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_size > 65536:
