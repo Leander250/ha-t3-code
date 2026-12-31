@@ -6,6 +6,10 @@
 - Split work into separate commits when the changes can be reviewed independently. Keep each change with its tests and keep every commit buildable.
 - Review the staged diff and include new files. Keep unrelated work out of the commits.
 
+## Pull requests
+
+- Create a pull request against `main` for every new feature. Keep it in draft while the app version is a beta.
+
 ## Test deployments
 
 - After every app change, give the build a new, unused prerelease version and deploy it to my Home Assistant instance for evaluation before publishing. Keep the version in the app configuration, dashboard and changelog in sync.
